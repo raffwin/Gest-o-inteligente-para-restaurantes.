@@ -1452,6 +1452,20 @@
       <div class="sim" id="ownerGlobalUsersStatus" role="status" aria-live="polite"></div>
       <div class="table-wrap"><table class="dash-table"><thead><tr><th>E-mail</th><th>Nome</th><th>Restaurante</th><th>Função</th><th>Ação</th></tr></thead><tbody id="ownerAllUsersBody"><tr><td colspan="5">Carregando…</td></tr></tbody></table></div>
     </section>
+    <section class="section owner-section" aria-labelledby="ownerOperationalActivityTitle">
+      <div class="owner-section-head">
+        <h3 id="ownerOperationalActivityTitle">Histórico de atividades da equipe</h3>
+        <button type="button" class="btn-edit" id="ownerActivityRefresh">Atualizar</button>
+      </div>
+      <div id="ownerOperationalActivityStatus" class="hint" role="status"></div>
+      <div class="table-wrap">
+        <table class="dash-table">
+          <thead><tr><th>Atividade</th><th>E-mail</th><th>Dia</th><th>Hora</th></tr></thead>
+          <tbody id="ownerOperationalActivityBody"></tbody>
+        </table>
+      </div>
+      <button type="button" class="btn-edit" id="ownerActivityMore" hidden>Carregar mais</button>
+    </section>
   </div>
 </main>
 
@@ -2184,8 +2198,62 @@
     if (recordsTab) recordsTab.hidden = !isPlatformOwner;
     return isPlatformOwner;
   }
+  let ownerActivityCursor = null;
+  let ownerActivityRequest = 0;
+
+  async function loadOwnerOperationalActivity(append = false) {
+    if (!isPlatformOwner || !currentUserId) return;
+    const uid = currentUserId;
+    const request = ++ownerActivityRequest;
+    const body = document.getElementById("ownerOperationalActivityBody");
+    const status = document.getElementById("ownerOperationalActivityStatus");
+    const more = document.getElementById("ownerActivityMore");
+    more.disabled = true;
+    if (!append) {
+      ownerActivityCursor = null;
+      body.replaceChildren();
+      more.hidden = true;
+    }
+    status.textContent = "Carregando atividades…";
+    try {
+      const { data, error } = await supabaseClient.rpc("operatto_owner_activity", {
+        p_before_id: append ? ownerActivityCursor : null
+      });
+      if (request !== ownerActivityRequest || uid !== currentUserId || !isPlatformOwner) return;
+      if (error) throw error;
+      const events = data.slice(0, 50);
+      const modules = new Map(DASH_RECORD_MODULES);
+      const actions = { INSERT: "Registro criado", UPDATE: "Registro atualizado", DELETE: "Registro excluído" };
+      const dayFormat = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short" });
+      const timeFormat = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", timeStyle: "medium" });
+      events.forEach(event => {
+        const row = body.insertRow();
+        const date = new Date(event.occurred_at);
+        const detail = event.source_table === "spreadsheet_checklists"
+          ? (SHEET_CHECKLISTS[event.detail]?.title || CHECKLIST_TITLES[event.detail] || event.detail) : event.detail;
+        const description = [actions[event.action], modules.get(event.source_table), detail].filter(Boolean).join(" · ");
+        [description, event.actor_email || "E-mail indisponível", dayFormat.format(date), timeFormat.format(date)]
+          .forEach(value => { row.insertCell().textContent = value; });
+      });
+      if (events.length) ownerActivityCursor = events[events.length - 1].event_id;
+      more.hidden = data.length <= 50;
+      status.textContent = body.rows.length ? "Horário de Brasília" : "Nenhuma atividade registrada ainda.";
+    } catch (error) {
+      if (request !== ownerActivityRequest || uid !== currentUserId || !isPlatformOwner) return;
+      status.textContent = error.code === "PGRST202"
+        ? "O histórico começa após a instalação de supabase_historico_atividades.sql."
+        : "Não foi possível carregar o histórico: " + friendlyError(error);
+    } finally {
+      if (request === ownerActivityRequest) more.disabled = false;
+    }
+  }
+
+  document.getElementById("ownerActivityRefresh").addEventListener("click", () => loadOwnerOperationalActivity());
+  document.getElementById("ownerActivityMore").addEventListener("click", () => loadOwnerOperationalActivity(true));
+
   async function loadOwnerCenter() {
     if (!isPlatformOwner) return;
+    loadOwnerOperationalActivity();
     ownerStatus("Carregando indicadores e restaurantes…", "hint");
     try {
       const [overviewRes, restaurantsRes] = await Promise.all([
