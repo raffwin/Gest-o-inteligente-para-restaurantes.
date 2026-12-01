@@ -4706,9 +4706,13 @@
     fields.innerHTML = '<div><label for="sheetDate">Data</label><input id="sheetDate" type="date"></div><div><label for="sheetResponsible">Responsável</label><input id="sheetResponsible" type="text" maxlength="120" placeholder="Nome do responsável"></div>';
     const tableWrap = document.createElement("div"); tableWrap.className = "table-wrap"; tableWrap.style.marginTop = "12px";
     const table = document.createElement("table"); table.className = "dash-table";
-    table.innerHTML = "<thead><tr><th>Item</th><th>Resposta</th></tr></thead>";
+    table.innerHTML = "<thead><tr><th>Item</th><th>Resposta</th>" + (splitChecklist ? "<th>E-mail de quem registrou</th>" : "") + "</tr></thead>";
     const body = document.createElement("tbody");
     const rows = [];
+    const emailCells = [];
+    const emailLabel = (response, email) => response ? (email || "E-mail indisponível") : "—";
+    const recordEmail = (record, ownRecord = false) => record?.email || ((ownRecord || record?.user_id === currentUserId) ? currentEmail : "");
+
     config.items.forEach(item => {
       const tr = document.createElement("tr");
       const itemCell = document.createElement("td"); itemCell.textContent = item;
@@ -4716,6 +4720,11 @@
       const select = document.createElement("select"); select.setAttribute("aria-label", "Resposta para " + item);
       [["", "Selecione"], ["Conforme", "Conforme"], ["Não conforme", "Não conforme"]].forEach(([value, label]) => { const option = document.createElement("option"); option.value = value; option.textContent = label; select.appendChild(option); });
       responseCell.appendChild(select); tr.append(itemCell, responseCell); body.appendChild(tr); rows.push(select);
+      if (splitChecklist) {
+        const emailCell = document.createElement("td"); emailCell.textContent = "—";
+        tr.appendChild(emailCell); emailCells.push(emailCell);
+        select.addEventListener("change", () => { emailCell.textContent = emailLabel(select.value, currentEmail); });
+      }
     });
     table.appendChild(body); tableWrap.appendChild(table);
     const actions = document.createElement("div"); actions.className = "actions"; actions.style.marginTop = "12px";
@@ -4735,7 +4744,12 @@
     let loadRequest = 0;
     function localKey(date) { return "operatto_sheet_checklist_v1_" + (currentEmail || "local") + "_" + name + "_" + date; }
     function migrationKey(uid) { return "operatto_sheet_checklist_migrated_v1_" + uid + "_" + name; }
-    function readLocal(date) { try { return JSON.parse(localStorage.getItem(localKey(date)) || "null"); } catch (_) { return null; } }
+    function readLocal(date) {
+      try {
+        const record = JSON.parse(localStorage.getItem(localKey(date)) || "null");
+        return splitChecklist && record?.user_id && record.user_id !== currentUserId ? null : record;
+      } catch (_) { return null; }
+    }
     function cacheLocal(date, payload) { try { localStorage.setItem(localKey(date), JSON.stringify(payload)); } catch (_) {} }
     async function migrateLocalRecords(uid) {
       try { if (localStorage.getItem(migrationKey(uid)) === "1") return; } catch (_) {}
@@ -4748,7 +4762,7 @@
           const date = key.slice(prefix.length);
           if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
           let record; try { record = JSON.parse(localStorage.getItem(key) || "null"); } catch (_) { continue; }
-          if (!record || !Array.isArray(record.responses)) continue;
+          if (!record || !Array.isArray(record.responses) || (splitChecklist && record.user_id && record.user_id !== uid)) continue;
           localRows.push({ date, record });
         }
       } catch (_) { return; }
@@ -4776,7 +4790,10 @@
     function applyRecord(record) {
       responsible.value = record?.responsible || "";
       const responses = Array.isArray(record?.responses) ? record.responses : [];
-      rows.forEach((select, i) => select.value = responses[i] || "");
+      rows.forEach((select, i) => {
+        select.value = responses[i] || "";
+        if (splitChecklist) emailCells[i].textContent = emailLabel(select.value, recordEmail(record, true));
+      });
     }
     function showOwnerChecklistRecord(record) {
       ownerRecordDetail.replaceChildren();
@@ -4789,6 +4806,7 @@
         const row = document.createElement("div"); row.className = "owner-activity-row";
         const itemLabel = document.createElement("span"); itemLabel.textContent = item;
         const answer = document.createElement("span"); answer.textContent = answers[index] || "Não preenchido";
+        if (splitChecklist && answers[index]) answer.textContent += " · " + emailLabel(answers[index], recordEmail(record));
         row.append(itemLabel, answer); list.appendChild(row);
       });
       ownerRecordDetail.append(heading, list);
@@ -4831,7 +4849,7 @@
         await migrateLocalRecords(uid);
         if (request !== loadRequest || currentUserId !== uid) return;
         let data, error;
-        if (isPlatformOwner && platformOwnerData && !isGerencialPersonalMode) {
+        if (!splitChecklist && isPlatformOwner && platformOwnerData && !isGerencialPersonalMode) {
           const matching = platformOwnerData.spreadsheet_checklists.filter(record =>
             record.checklist_key === name && record.checklist_date === date);
           const selected = window.operattoOwnerPreferredRecord(matching, "updated_at");
@@ -4845,21 +4863,15 @@
         if (request !== loadRequest || dateInput.value !== date) return;
         if (error) throw error;
         if (!data && splitChecklist && !readLocal(date)) {
-          let legacy;
-          if (isPlatformOwner && platformOwnerData && !isGerencialPersonalMode) {
-            const records = platformOwnerData.spreadsheet_checklists.filter(record =>
-              record.checklist_key === "fechamento" && record.checklist_date === date);
-            legacy = window.operattoOwnerPreferredRecord(records, "updated_at");
-          } else {
-            const result = await supabaseClient.from("spreadsheet_checklists").select("responsible,responses,updated_at")
-              .eq("user_id", uid).eq("checklist_key", "fechamento").eq("checklist_date", date).maybeSingle();
-            if (result.error) throw result.error;
-            legacy = result.data;
-          }
+          const result = await supabaseClient.from("spreadsheet_checklists").select("responsible,responses,updated_at")
+            .eq("user_id", uid).eq("checklist_key", "fechamento").eq("checklist_date", date).maybeSingle();
+          if (result.error) throw result.error;
+          let legacy = result.data;
           if (request !== loadRequest || currentUserId !== uid || dateInput.value !== date) return;
           if (!legacy) {
             const key = "operatto_sheet_checklist_v1_" + (currentEmail || "local") + "_fechamento_" + date;
             try { legacy = JSON.parse(localStorage.getItem(key) || "null"); } catch (_) {}
+            if (legacy?.user_id && legacy.user_id !== uid) legacy = null;
           }
           const previous = splitLegacyRecord(legacy);
           if (previous) {
@@ -4919,21 +4931,29 @@
       doc.text("Data: " + new Date(date + "T00:00:00").toLocaleDateString("pt-BR"), 40, 64);
       let reportHead = ["Item", "Resposta"];
       let reportBody = config.items.map((item, i) => [item, rows[i].value || "Não preenchido"]);
+      if (splitChecklist) {
+        reportHead.push("E-mail de quem registrou");
+        reportBody.forEach((row, i) => row.push(emailCells[i].textContent));
+      }
       if (isSpreadsheetOwner || (isPlatformOwner && !isGerencialPersonalMode)) {
         let data;
         try { data = await readTeamRecords(); }
         catch (error) { alert("Não foi possível carregar as respostas da equipe: " + friendlyError(error)); return; }
         const matchingTeamRecords = (data || []).filter(record => record.checklist_date === date);
-        const latestTeamRecord = window.operattoOwnerPreferredRecord(matchingTeamRecords, "updated_at");
-        const teamRecords = latestTeamRecord ? [latestTeamRecord] : [];
+        const latestTeamRecord = splitChecklist ? null : window.operattoOwnerPreferredRecord(matchingTeamRecords, "updated_at");
+        const teamRecords = splitChecklist ? matchingTeamRecords : (latestTeamRecord ? [latestTeamRecord] : []);
         if (teamRecords.length) {
-          reportHead = ["Usuário", "Responsável", "Item", "Resposta"];
-          reportBody = teamRecords.flatMap(record => config.items.map((item, i) => [
-            record.email || record.user_id,
-            record.responsible || "—",
-            item,
-            (Array.isArray(record.responses) && record.responses[i]) || "Não preenchido"
-          ]));
+          reportHead = [splitChecklist ? "E-mail de quem registrou" : "Usuário", "Responsável", "Item", "Resposta"];
+          reportBody = teamRecords.flatMap(record => config.items.flatMap((item, i) => {
+            const response = record.responses?.[i];
+            if (splitChecklist && !response) return [];
+            return [[
+              splitChecklist ? emailLabel(response, recordEmail(record)) : (record.email || record.user_id),
+              record.responsible || "—",
+              item,
+              response || "Não preenchido"
+            ]];
+          }));
         }
       }
       doc.text(isSpreadsheetOwner ? "Respostas da equipe na data" : "Responsável: " + (responsible.value.trim() || "—"), 40, 80);
