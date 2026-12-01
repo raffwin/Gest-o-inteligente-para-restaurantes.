@@ -1405,16 +1405,6 @@
     </section>
     <section class="section owner-section" data-owner-panel="restaurants"><h3>Atividade administrativa recente</h3><div id="ownerNetworkActivityList" class="owner-activity" style="margin-top:10px"></div></section>
     <section class="section owner-section"><h3>Acompanhamento operacional de todas as contas</h3><p class="hint">Dados consolidados para consulta e geração de relatórios.</p><div id="ownerOperationalStatus" class="hint"></div><div id="ownerOperationalCounts" class="owner-activity" style="margin-top:10px"></div></section>
-    <section class="section owner-section" id="ownerRestaurantFormSection" data-owner-panel="restaurants" hidden>
-      <h3 id="ownerFormTitle">Editar restaurante</h3>
-      <form id="ownerRestaurantForm" class="owner-form">
-        <input type="hidden" id="ownerRestaurantId">
-        <div><label for="ownerOrganizationSelect">Organização existente</label><select id="ownerOrganizationSelect"><option value="">Criar nova organização</option></select></div>
-        <div><label for="ownerOrganizationName">Nome da organização</label><input id="ownerOrganizationName" type="text" maxlength="160" placeholder="Ex.: Grupo Operatto"></div>
-        <div><label for="ownerRestaurantName">Nome do restaurante</label><input id="ownerRestaurantName" type="text" maxlength="160" required></div>
-        <div class="owner-form-actions"><button type="submit" id="ownerSaveRestaurantBtn">Salvar restaurante</button><button type="button" class="btn-edit" id="ownerCancelRestaurantBtn">Cancelar</button></div>
-      </form>
-    </section>
     <section class="section owner-section" id="ownerRestaurantDetail" data-owner-panel="restaurants" hidden>
       <div class="owner-section-head"><div><h3 id="ownerDetailTitle">Restaurante</h3><p id="ownerDetailSubtitle"></p></div><button type="button" class="btn-edit" id="ownerCloseDetailBtn">Fechar</button></div>
       <h4>Usuários vinculados</h4>
@@ -2475,13 +2465,8 @@
   }
   function renderOwnerRestaurants() {
     const body = document.getElementById("ownerRestaurantsBody");
-    const select = document.getElementById("ownerOrganizationSelect");
-    if (!body || !select) return;
+    if (!body) return;
     body.replaceChildren();
-    const orgs = new Map();
-    ownerRestaurants.forEach(r => orgs.set(r.organization_id, r.organization_name));
-    select.replaceChildren(new Option("Criar nova organização", ""));
-    orgs.forEach((name, id) => select.add(new Option(name, id)));
     if (!ownerRestaurants.length) {
       const tr = document.createElement("tr"), td = document.createElement("td");
       td.colSpan = 5; td.textContent = "Nenhum restaurante cadastrado."; tr.appendChild(td); body.appendChild(tr); return;
@@ -2495,10 +2480,9 @@
       const members = document.createElement("td"); members.textContent = String(r.member_count ?? 0); tr.appendChild(members);
       const actions = document.createElement("td"), wrap = document.createElement("div"); wrap.className="owner-row-actions";
       const detail = document.createElement("button"); detail.type="button"; detail.className="btn-edit"; detail.textContent="Detalhes"; detail.addEventListener("click",()=>loadOwnerRestaurantDetail(r));
-      const edit = document.createElement("button"); edit.type="button"; edit.className="btn-edit"; edit.textContent="Editar"; edit.addEventListener("click",()=>editOwnerRestaurant(r));
       const status = document.createElement("button"); status.type="button"; status.className="btn-edit"; status.textContent=r.status === "blocked" ? "Desbloquear" : "Bloquear";
       status.addEventListener("click",()=>setOwnerRestaurantStatus(r, r.status === "blocked" ? "active" : "blocked"));
-      wrap.append(detail,edit,status); actions.appendChild(wrap); tr.appendChild(actions); body.appendChild(tr);
+      wrap.append(detail,status); actions.appendChild(wrap); tr.appendChild(actions); body.appendChild(tr);
     });
   }
   function renderOwnerActivity(rows, targetId) {
@@ -2512,22 +2496,6 @@
       const date=document.createElement("span"); date.textContent=row.created_at ? new Date(row.created_at).toLocaleString("pt-BR") : "";
       line.append(action,date); root.appendChild(line);
     });
-  }
-  function resetOwnerRestaurantForm() {
-    document.getElementById("ownerRestaurantForm").reset();
-    document.getElementById("ownerRestaurantId").value="";
-    document.getElementById("ownerFormTitle").textContent="Editar restaurante";
-    document.getElementById("ownerOrganizationSelect").disabled=false;
-    document.getElementById("ownerRestaurantFormSection").hidden=true;
-  }
-  function editOwnerRestaurant(r) {
-    const section=document.getElementById("ownerRestaurantFormSection"); section.hidden=false;
-    document.getElementById("ownerFormTitle").textContent="Editar restaurante";
-    document.getElementById("ownerRestaurantId").value=r.id;
-    document.getElementById("ownerOrganizationSelect").value=r.organization_id;
-    document.getElementById("ownerOrganizationName").value=r.organization_name || "";
-    document.getElementById("ownerRestaurantName").value=r.name || "";
-    window.scrollTo(0,0);
   }
   async function setOwnerRestaurantStatus(r, status) {
     const verb=status === "blocked" ? "bloquear" : "desbloquear";
@@ -2657,26 +2625,7 @@
       document.getElementById("ownerGlobalUsersStatus").textContent = "Não foi possível vincular o usuário: " + friendlyError(error);
     } finally { button.disabled = false; }
   });
-  document.getElementById("ownerCancelRestaurantBtn").addEventListener("click",resetOwnerRestaurantForm);
   document.getElementById("ownerCloseDetailBtn").addEventListener("click",()=>document.getElementById("ownerRestaurantDetail").hidden=true);
-  document.getElementById("ownerRestaurantForm").addEventListener("submit",async event=>{
-    event.preventDefault(); if(!isPlatformOwner) return;
-    const restaurantId=document.getElementById("ownerRestaurantId").value;
-    if (!restaurantId) return;
-    const organizationId=document.getElementById("ownerOrganizationSelect").value || null;
-    const organizationName=document.getElementById("ownerOrganizationName").value.trim();
-    const restaurantName=document.getElementById("ownerRestaurantName").value.trim();
-    const button=document.getElementById("ownerSaveRestaurantBtn"); button.disabled=true;
-    try {
-      const {error}=await supabaseClient.rpc("platform_owner_save_restaurant",{
-        p_restaurant_id:restaurantId,p_organization_id:organizationId,
-        p_organization_name:organizationName,p_restaurant_name:restaurantName
-      });
-      if(error) throw error;
-      resetOwnerRestaurantForm(); ownerStatus("Restaurante salvo.","positive"); await loadOwnerCenter();
-    } catch(error) { ownerStatus("Não foi possível salvar: " + friendlyError(error),"negative"); }
-    finally { button.disabled=false; }
-  });
   document.querySelectorAll("#sideNav [data-nav]").forEach(a => {
     a.addEventListener("click", e => {
       e.preventDefault();
