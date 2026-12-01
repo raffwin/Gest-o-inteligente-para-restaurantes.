@@ -999,6 +999,16 @@
       <strong>Dashboard</strong>
       <span>Acompanhe e altere tudo num só lugar.</span>
     </button>
+    <button type="button" class="module" data-view="gerencial">
+      <div class="module-icon"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div>
+      <strong>Gerencial</strong>
+      <span>Controles e rotinas gerenciais.</span>
+    </button>
+    <button type="button" class="module" data-view="owner" id="ownerHomeCard" hidden>
+      <div class="module-icon"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V8l7-5 7 5v12M9 20v-6h6v6M8 10h.01M16 10h.01"/></svg></div>
+      <strong>Central do Proprietário</strong>
+      <span>Usuários e histórico de atividades.</span>
+    </button>
   </div>
 
   <section class="section op-account" id="accountSection">
@@ -2199,9 +2209,9 @@
   async function resolvePlatformOwnerAccess() {
     isPlatformOwner = false;
     canReviewOwnerActivity = false;
-    const link = document.getElementById("ownerNavLink");
+    const ownerLinks = document.querySelectorAll("#ownerNavLink, #ownerHomeCard");
     const recordsTab = document.getElementById("dashRecordsTab");
-    if (link) link.hidden = true;
+    ownerLinks.forEach(link => { link.hidden = true; });
     if (recordsTab) recordsTab.hidden = true;
     if (!currentUserId) return false;
     try {
@@ -2217,7 +2227,7 @@
       const { data, error } = await supabaseClient.rpc("operatto_can_review_activity");
       canReviewOwnerActivity = !error && data === true;
     }
-    if (link) link.hidden = !canReviewOwnerActivity;
+    ownerLinks.forEach(link => { link.hidden = !canReviewOwnerActivity; });
     if (recordsTab) recordsTab.hidden = !isPlatformOwner;
     return isPlatformOwner;
   }
@@ -2710,7 +2720,7 @@
     document.getElementById("ownerActivityDialog").close();
     platformOwnerData = null;
     platformOwnerDataError = "";
-    document.getElementById("ownerNavLink").hidden = true;
+    document.querySelectorAll("#ownerNavLink, #ownerHomeCard").forEach(link => { link.hidden = true; });
     document.getElementById("dashRecordsTab").hidden = true;
     if (dashTab === "registros") dashTab = "resumo";
     dataReady = false;
