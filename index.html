@@ -4933,7 +4933,10 @@
     const rows = [];
     const emailCells = [];
     const emailLabel = (response, email) => response ? (email || "E-mail indisponível") : "—";
-    const recordEmail = (record, ownRecord = false) => record?.email || ((ownRecord || record?.user_id === currentUserId) ? currentEmail : "");
+    function recordEmail(record, ownRecord = false) {
+      return record?.email || platformOwnerData?.users?.find(user => user.user_id === record?.user_id)?.email ||
+        ((ownRecord || record?.user_id === currentUserId) ? currentEmail : "") || "";
+    }
 
     config.items.forEach(item => {
       const tr = document.createElement("tr");
@@ -4958,7 +4961,7 @@
     const ownerHistoryStatus = document.createElement("div"); ownerHistoryStatus.className = "hint"; ownerHistoryStatus.textContent = "Carregando registros…";
     const ownerHistoryWrap = document.createElement("div"); ownerHistoryWrap.className = "table-wrap";
     const ownerHistoryTable = document.createElement("table"); ownerHistoryTable.className = "dash-table";
-    ownerHistoryTable.innerHTML = "<thead><tr><th>Data</th><th>Usuário</th><th>Responsável</th><th>Não conformes</th><th></th></tr></thead>";
+    ownerHistoryTable.innerHTML = "<thead><tr><th>Data</th><th>E-mail do usuário</th><th>Responsável</th><th>Não conformes</th><th></th></tr></thead>";
     const ownerHistoryBody = document.createElement("tbody"); ownerHistoryTable.appendChild(ownerHistoryBody); ownerHistoryWrap.appendChild(ownerHistoryTable);
     const ownerRecordDetail = document.createElement("div"); ownerRecordDetail.className = "owner-activity"; ownerRecordDetail.style.marginTop = "12px";
     ownerHistory.append(ownerHeading, ownerHistoryStatus, ownerHistoryWrap, ownerRecordDetail);
@@ -5021,7 +5024,7 @@
       ownerRecordDetail.replaceChildren();
       const heading = document.createElement("h4");
       const dateLabel = new Date(record.checklist_date + "T00:00:00").toLocaleDateString("pt-BR");
-      heading.textContent = dateLabel + " · " + (record.email || record.user_id) + (record.responsible ? " · " + record.responsible : "");
+      heading.textContent = dateLabel + " · " + (recordEmail(record) || "E-mail indisponível") + (record.responsible ? " · " + record.responsible : "");
       const list = document.createElement("div"); list.className = "owner-activity";
       const answers = Array.isArray(record.responses) ? record.responses : [];
       config.items.forEach((item, index) => {
@@ -5048,7 +5051,7 @@
         data.forEach(record => {
           const tr = document.createElement("tr");
           const date = document.createElement("td"); date.textContent = new Date(record.checklist_date + "T00:00:00").toLocaleDateString("pt-BR");
-          const user = document.createElement("td"); user.textContent = record.email || record.user_id;
+          const user = document.createElement("td"); user.textContent = recordEmail(record) || "E-mail indisponível";
           const resp = document.createElement("td"); resp.textContent = record.responsible || "—";
           const nonconform = document.createElement("td"); nonconform.textContent = String((Array.isArray(record.responses) ? record.responses : []).filter(x => x === "Não conforme").length);
           const action = document.createElement("td"), view = document.createElement("button"); view.type = "button"; view.className = "btn-edit"; view.textContent = "Ver respostas";
@@ -5117,7 +5120,7 @@
           } else {
             applyRecord(data); cacheLocal(date, data);
             const sourceUser = isPlatformOwner && data.user_id && data.user_id !== currentUserId
-              ? (data.email || "outro usuário da equipe") : "sua conta";
+              ? (recordEmail(data) || "outro usuário da equipe") : "sua conta";
             status.textContent = "Checklist carregado de " + sourceUser + "."; status.className = "sim positive";
           }
         } else {
@@ -5165,12 +5168,12 @@
         const latestTeamRecord = splitChecklist ? null : window.operattoOwnerPreferredRecord(matchingTeamRecords, "updated_at");
         const teamRecords = splitChecklist ? matchingTeamRecords : (latestTeamRecord ? [latestTeamRecord] : []);
         if (teamRecords.length) {
-          reportHead = [splitChecklist ? "E-mail de quem registrou" : "Usuário", "Responsável", "Item", "Resposta"];
+          reportHead = ["E-mail de quem registrou", "Responsável", "Item", "Resposta"];
           reportBody = teamRecords.flatMap(record => config.items.flatMap((item, i) => {
             const response = record.responses?.[i];
             if (splitChecklist && !response) return [];
             return [[
-              splitChecklist ? emailLabel(response, recordEmail(record)) : (record.email || record.user_id),
+              recordEmail(record) || "E-mail indisponível",
               record.responsible || "—",
               item,
               response || "Não preenchido"
