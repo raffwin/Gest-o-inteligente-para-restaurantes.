@@ -213,6 +213,7 @@
     .owner-row-actions button { padding:6px 9px; font-size:12px; }
     .owner-status-pill { display:inline-block; border:1px solid var(--border); border-radius:99px; padding:3px 9px; color:var(--accent-text); font-size:11px; }
     .owner-status-pill.blocked { color:#FFB0B0; border-color:#70454A; background:#332326; }
+    #ownerView.owner-review-only > :not([data-owner-review]) { display:none; }
     .owner-activity { display:grid; gap:8px; }
     .owner-activity-row { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid var(--border); font-size:12px; }
     .owner-activity-row span:last-child { color:var(--muted); white-space:nowrap; }
@@ -1385,8 +1386,8 @@
 
   <!-- ===== Central do Proprietário: acesso liberado somente após RPC verificada no Supabase ===== -->
   <div class="view" id="ownerView" hidden>
-    <button type="button" class="back-btn" data-back><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> Voltar ao menu</button>
-    <div class="owner-head"><div><div class="owner-kicker">ADMINISTRAÇÃO DA PLATAFORMA</div><h2>Central do Proprietário</h2><p>Visão global das organizações e restaurantes cadastrados.</p></div><button type="button" class="btn-edit" id="ownerRefreshBtn">Atualizar dados</button></div>
+    <button type="button" class="back-btn" data-owner-review data-back><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> Voltar ao menu</button>
+    <div class="owner-head" data-owner-review><div><div class="owner-kicker">ADMINISTRAÇÃO DA PLATAFORMA</div><h2>Central do Proprietário</h2><p>Visão global das organizações e restaurantes cadastrados.</p></div><button type="button" class="btn-edit" id="ownerRefreshBtn">Atualizar dados</button></div>
     <div class="sim" id="ownerStatus" role="status" aria-live="polite"></div>
     <div class="stats owner-stats">
       <div class="card"><div class="card-label">Restaurantes</div><div class="card-value" id="ownerTotalRestaurants">—</div><div class="card-detail">Unidades cadastradas</div></div>
@@ -1399,13 +1400,13 @@
       <button type="button" class="tab" data-owner-tab="users" role="tab" aria-selected="false">Usuários</button>
     </div>
     <section class="section owner-section" data-owner-panel="restaurants">
-      <div class="owner-section-head"><div><h3>Restaurantes</h3><p>Cadastre unidades e consulte seus usuários.</p></div><button type="button" id="ownerNewRestaurantBtn">Novo restaurante</button></div>
+      <div class="owner-section-head"><div><h3>Restaurantes</h3><p>Consulte as unidades e seus usuários.</p></div></div>
       <div class="table-wrap"><table class="dash-table"><thead><tr><th>Organização</th><th>Restaurante</th><th>Status</th><th>Usuários</th><th>Ações</th></tr></thead><tbody id="ownerRestaurantsBody"><tr><td colspan="5">Carregando…</td></tr></tbody></table></div>
     </section>
     <section class="section owner-section" data-owner-panel="restaurants"><h3>Atividade administrativa recente</h3><div id="ownerNetworkActivityList" class="owner-activity" style="margin-top:10px"></div></section>
     <section class="section owner-section"><h3>Acompanhamento operacional de todas as contas</h3><p class="hint">Dados consolidados para consulta e geração de relatórios.</p><div id="ownerOperationalStatus" class="hint"></div><div id="ownerOperationalCounts" class="owner-activity" style="margin-top:10px"></div></section>
     <section class="section owner-section" id="ownerRestaurantFormSection" data-owner-panel="restaurants" hidden>
-      <h3 id="ownerFormTitle">Cadastrar restaurante</h3>
+      <h3 id="ownerFormTitle">Editar restaurante</h3>
       <form id="ownerRestaurantForm" class="owner-form">
         <input type="hidden" id="ownerRestaurantId">
         <div><label for="ownerOrganizationSelect">Organização existente</label><select id="ownerOrganizationSelect"><option value="">Criar nova organização</option></select></div>
@@ -1452,7 +1453,18 @@
       <div class="sim" id="ownerGlobalUsersStatus" role="status" aria-live="polite"></div>
       <div class="table-wrap"><table class="dash-table"><thead><tr><th>E-mail</th><th>Nome</th><th>Restaurante</th><th>Função</th><th>Ação</th></tr></thead><tbody id="ownerAllUsersBody"><tr><td colspan="5">Carregando…</td></tr></tbody></table></div>
     </section>
-    <section class="section owner-section" aria-labelledby="ownerOperationalActivityTitle">
+    <section class="section owner-section" data-owner-review aria-labelledby="ownerReviewUsersTitle">
+      <h3 id="ownerReviewUsersTitle">Todos os usuários</h3>
+      <div id="ownerReviewUsersStatus" class="hint" role="status"></div>
+      <div class="table-wrap">
+        <table class="dash-table">
+          <thead><tr><th>E-mail</th></tr></thead>
+          <tbody id="ownerReviewUsersBody"></tbody>
+        </table>
+      </div>
+      <button type="button" class="btn-edit" id="ownerReviewUsersMore" hidden>Carregar mais usuários</button>
+    </section>
+    <section class="section owner-section" data-owner-review aria-labelledby="ownerOperationalActivityTitle">
       <div class="owner-section-head">
         <h3 id="ownerOperationalActivityTitle">Histórico de atividades da equipe</h3>
         <button type="button" class="btn-edit" id="ownerActivityRefresh">Atualizar</button>
@@ -1460,12 +1472,26 @@
       <div id="ownerOperationalActivityStatus" class="hint" role="status"></div>
       <div class="table-wrap">
         <table class="dash-table">
-          <thead><tr><th>Atividade</th><th>E-mail</th><th>Dia</th><th>Hora</th></tr></thead>
+          <thead><tr><th>Atividade</th><th>E-mail</th><th>Dia</th><th>Hora</th><th>Ações</th></tr></thead>
           <tbody id="ownerOperationalActivityBody"></tbody>
         </table>
       </div>
       <button type="button" class="btn-edit" id="ownerActivityMore" hidden>Carregar mais</button>
     </section>
+    <dialog id="ownerActivityDialog" data-owner-review class="section" aria-labelledby="ownerActivityDialogTitle" style="width:min(92vw, 680px);max-height:85vh;overflow:auto">
+      <h3 id="ownerActivityDialogTitle">Detalhes da atividade</h3>
+      <p id="ownerActivityDialogInfo"></p>
+      <form id="ownerActivityEditForm">
+        <div id="ownerActivityFields"></div>
+        <div id="ownerActivityDialogStatus" class="hint" role="status"></div>
+        <div class="actions">
+          <button type="button" class="btn-edit" id="ownerActivityEdit" hidden>Editar</button>
+          <button type="submit" id="ownerActivitySave" hidden>Salvar alterações</button>
+          <button type="button" class="btn-edit" id="ownerActivityPdf">Gerar PDF</button>
+          <button type="button" class="btn-edit" id="ownerActivityClose">Fechar</button>
+        </div>
+      </form>
+    </dialog>
   </div>
 </main>
 
@@ -1603,6 +1629,7 @@
   let currentUserId = null;    // id no Supabase
   let currentEmail = "";
   let isSpreadsheetOwner = false;
+  let canReviewOwnerActivity = false;
   let isPlatformOwner = false; // definido somente pela função protegida do Supabase
   let platformOwnerData = null; // registros operacionais globais, somente leitura
   let platformOwnerDataError = "";
@@ -2009,7 +2036,7 @@
     if (name === "gerencial") { activeChecklistArea = "gerencial"; name = "checklist"; isGerencialPersonalMode = false; }
     else if (name === "checklist") { activeChecklistArea = "checklist"; isGerencialPersonalMode = false; }
     if (name !== "checklist") isGerencialPersonalMode = false;
-    if (name === "owner" && !isPlatformOwner) { name = "home"; navName = "home"; }
+    if (name === "owner" && !canReviewOwnerActivity) { name = "home"; navName = "home"; }
     if (name === "stock") resetStockScreen();
     if (name === "checklist") resetChecklistScreen();
     ["home", "stock", "checklist", "dashboard", "overview", "owner"].forEach(n => {
@@ -2181,6 +2208,7 @@
   }
   async function resolvePlatformOwnerAccess() {
     isPlatformOwner = false;
+    canReviewOwnerActivity = false;
     const link = document.getElementById("ownerNavLink");
     const recordsTab = document.getElementById("dashRecordsTab");
     if (link) link.hidden = true;
@@ -2194,7 +2222,12 @@
       // Fail closed: erro ou ausência da função nunca concede acesso OWNER.
       isPlatformOwner = false;
     }
-    if (link) link.hidden = !isPlatformOwner;
+    canReviewOwnerActivity = isPlatformOwner;
+    if (!isPlatformOwner && canAccessGerencial()) {
+      const { data, error } = await supabaseClient.rpc("operatto_can_review_activity");
+      canReviewOwnerActivity = !error && data === true;
+    }
+    if (link) link.hidden = !canReviewOwnerActivity;
     if (recordsTab) recordsTab.hidden = !isPlatformOwner;
     return isPlatformOwner;
   }
@@ -2202,7 +2235,7 @@
   let ownerActivityRequest = 0;
 
   async function loadOwnerOperationalActivity(append = false) {
-    if (!isPlatformOwner || !currentUserId) return;
+    if (!canReviewOwnerActivity || !currentUserId) return;
     const uid = currentUserId;
     const request = ++ownerActivityRequest;
     const body = document.getElementById("ownerOperationalActivityBody");
@@ -2219,7 +2252,7 @@
       const { data, error } = await supabaseClient.rpc("operatto_owner_activity", {
         p_before_id: append ? ownerActivityCursor : null
       });
-      if (request !== ownerActivityRequest || uid !== currentUserId || !isPlatformOwner) return;
+      if (request !== ownerActivityRequest || uid !== currentUserId || !canReviewOwnerActivity) return;
       if (error) throw error;
       const events = data.slice(0, 50);
       const modules = new Map(DASH_RECORD_MODULES);
@@ -2232,14 +2265,22 @@
         const detail = event.source_table === "spreadsheet_checklists"
           ? (SHEET_CHECKLISTS[event.detail]?.title || CHECKLIST_TITLES[event.detail] || event.detail) : event.detail;
         const description = [actions[event.action], modules.get(event.source_table), detail].filter(Boolean).join(" · ");
-        [description, event.actor_email || "E-mail indisponível", dayFormat.format(date), timeFormat.format(date)]
-          .forEach(value => { row.insertCell().textContent = value; });
+        const metadata = [description, event.actor_email || "E-mail indisponível", dayFormat.format(date), timeFormat.format(date)];
+        metadata.forEach(value => { row.insertCell().textContent = value; });
+        const actionsCell = row.insertCell();
+        actionsCell.append(
+          actionBtn("Abrir", "btn-edit", () => openOwnerActivity(event, metadata)),
+          actionBtn("Gerar PDF", "btn-edit", async () => {
+            try { await exportOwnerActivity(event, metadata, await readOwnerActivityRecord(event)); }
+            catch (error) { status.textContent = "Não foi possível gerar o PDF: " + friendlyError(error); }
+          })
+        );
       });
       if (events.length) ownerActivityCursor = events[events.length - 1].event_id;
       more.hidden = data.length <= 50;
       status.textContent = body.rows.length ? "Horário de Brasília" : "Nenhuma atividade registrada ainda.";
     } catch (error) {
-      if (request !== ownerActivityRequest || uid !== currentUserId || !isPlatformOwner) return;
+      if (request !== ownerActivityRequest || uid !== currentUserId || !canReviewOwnerActivity) return;
       status.textContent = error.code === "PGRST202"
         ? "O histórico começa após a instalação de supabase_historico_atividades.sql."
         : "Não foi possível carregar o histórico: " + friendlyError(error);
@@ -2251,9 +2292,164 @@
   document.getElementById("ownerActivityRefresh").addEventListener("click", () => loadOwnerOperationalActivity());
   document.getElementById("ownerActivityMore").addEventListener("click", () => loadOwnerOperationalActivity(true));
 
+  let ownerReviewUsersRequest = 0;
+  async function loadOwnerReviewUsers(append = false) {
+    if (!canReviewOwnerActivity || !currentUserId) return;
+    const uid = currentUserId;
+    const request = ++ownerReviewUsersRequest;
+    const body = document.getElementById("ownerReviewUsersBody");
+    const status = document.getElementById("ownerReviewUsersStatus");
+    const more = document.getElementById("ownerReviewUsersMore");
+    if (!append) { body.replaceChildren(); more.hidden = true; }
+    more.disabled = true;
+    status.textContent = "Carregando usuários…";
+    try {
+      const { data, error } = await supabaseClient.rpc("operatto_review_users", { p_offset: body.rows.length });
+      if (request !== ownerReviewUsersRequest || uid !== currentUserId || !canReviewOwnerActivity) return;
+      if (error) throw error;
+      data.slice(0, 100).forEach(account => {
+        body.insertRow().insertCell().textContent = account.email || "E-mail indisponível";
+      });
+      more.hidden = data.length <= 100;
+      status.textContent = body.rows.length ? body.rows.length + " usuário(s) exibido(s)." : "Nenhum usuário encontrado.";
+    } catch (error) {
+      if (request === ownerReviewUsersRequest && uid === currentUserId) {
+        status.textContent = "Não foi possível carregar os usuários: " + friendlyError(error);
+      }
+    } finally {
+      if (request === ownerReviewUsersRequest) more.disabled = false;
+    }
+  }
+  document.getElementById("ownerReviewUsersMore").addEventListener("click", () => loadOwnerReviewUsers(true));
+
+  const activityDialog = document.getElementById("ownerActivityDialog");
+  const activityFields = document.getElementById("ownerActivityFields");
+  const activityDialogStatus = document.getElementById("ownerActivityDialogStatus");
+  const activityEdit = document.getElementById("ownerActivityEdit");
+  const activitySave = document.getElementById("ownerActivitySave");
+  const activityPdf = document.getElementById("ownerActivityPdf");
+  let openedActivity = null;
+
+  async function readOwnerActivityRecord(event, patch = null, original = null) {
+    const { data, error } = await supabaseClient.rpc("operatto_review_activity_record", {
+      p_event_id: event.event_id, p_patch: patch, p_original: original
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  const activityFieldNames = {
+    name: "Nome", category: "Categoria", unit: "Unidade", min_stock: "Estoque mínimo",
+    quantity: "Quantidade", employee: "Funcionário", note: "Observação", notes: "Observações",
+    target_factor: "Fator de meta", min_temp: "Temperatura mínima", max_temp: "Temperatura máxima",
+    temperature: "Temperatura", responsible: "Responsável", status: "Situação", items: "Itens",
+    daily: "Diário", weekly: "Semanal", monthly: "Mensal", responses: "Respostas", product: "Produto",
+    condition: "Condição", finalized_by: "Finalizado por", smoke: "Fumaça", residue: "Resíduo",
+    oil_change: "Troca de óleo", checks: "Verificações", entries: "Registros"
+  };
+
+  function renderOwnerActivityFields(editing = false) {
+    activityFields.replaceChildren();
+    activityEdit.hidden = editing || !Object.keys(openedActivity.record || {}).length;
+    activitySave.hidden = !editing;
+    Object.entries(openedActivity.record || {}).forEach(([key, value]) => {
+      const wrap = document.createElement("div");
+      const label = document.createElement("label");
+      label.textContent = activityFieldNames[key] || key;
+      const input = document.createElement(Array.isArray(value) || (value && typeof value === "object") ? "textarea" : "input");
+      input.id = "ownerActivityField_" + key;
+      input.dataset.field = key;
+      input.readOnly = !editing;
+      input.value = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      label.htmlFor = input.id;
+      wrap.append(label, input);
+      activityFields.appendChild(wrap);
+    });
+  }
+
+  async function openOwnerActivity(event, metadata) {
+    const selection = { event, metadata, record: null };
+    openedActivity = selection;
+    document.getElementById("ownerActivityDialogInfo").textContent = metadata.join(" · ");
+    activityDialogStatus.textContent = "Carregando registro…";
+    activityPdf.disabled = true;
+    renderOwnerActivityFields();
+    activityDialog.showModal();
+    try {
+      const record = await readOwnerActivityRecord(event);
+      if (openedActivity !== selection) return;
+      selection.record = record;
+      renderOwnerActivityFields();
+      activityDialogStatus.textContent = record ? "" : "Registro original indisponível. Os dados da atividade continuam disponíveis no PDF.";
+    } catch (error) {
+      if (openedActivity === selection) activityDialogStatus.textContent = friendlyError(error);
+    } finally {
+      if (openedActivity === selection) activityPdf.disabled = false;
+    }
+  }
+
+  async function exportOwnerActivity(event, metadata, record) {
+    const JsPDF = window.jspdf?.jsPDF;
+    if (!JsPDF) throw new Error("Biblioteca de PDF indisponível.");
+    const doc = new JsPDF();
+    if (!doc.autoTable) throw new Error("Biblioteca de tabelas PDF indisponível.");
+    doc.text("Operatto · Atividade", 14, 20);
+    const fields = Object.entries(record || {}).map(([key, value]) =>
+      [activityFieldNames[key] || key, typeof value === "string" ? value : JSON.stringify(value)]);
+    doc.autoTable({ startY: 26, head: [["Campo", "Valor"]], body: [
+      ["Atividade", metadata[0]], ["E-mail", metadata[1]], ["Dia", metadata[2]], ["Hora (Brasília)", metadata[3]], ...fields
+    ] });
+    await sharePdf(doc, "operatto-atividade-" + event.event_id + ".pdf");
+  }
+
+  document.getElementById("ownerActivityClose").addEventListener("click", () => activityDialog.close());
+  activityDialog.addEventListener("close", () => { openedActivity = null; activityFields.replaceChildren(); });
+  activityEdit.addEventListener("click", () => {
+    renderOwnerActivityFields(true);
+    activityDialogStatus.textContent = "Para listas, mantenha o formato JSON exibido.";
+  });
+  activityPdf.addEventListener("click", async () => {
+    if (!openedActivity) return;
+    try { await exportOwnerActivity(openedActivity.event, openedActivity.metadata, openedActivity.record); }
+    catch (error) { activityDialogStatus.textContent = friendlyError(error); }
+  });
+  document.getElementById("ownerActivityEditForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const selection = openedActivity;
+    if (!selection?.record) return;
+    activitySave.disabled = true;
+    try {
+      const patch = {};
+      for (const input of activityFields.querySelectorAll("[data-field]")) {
+        const key = input.dataset.field;
+        const previous = selection.record[key];
+        const inputText = typeof previous === "string" ? previous : JSON.stringify(previous, null, 2);
+        if (input.value === inputText) continue;
+        try { patch[key] = typeof previous === "string" ? input.value : JSON.parse(input.value); }
+        catch (_) { throw new Error("Verifique o formato do campo " + (activityFieldNames[key] || key) + "."); }
+      }
+      if (!Object.keys(patch).length) {
+        activityDialogStatus.textContent = "Nenhuma alteração para salvar.";
+        return;
+      }
+      const saved = await readOwnerActivityRecord(selection.event, patch, selection.record);
+      if (openedActivity !== selection) return;
+      if (!saved) throw new Error("O registro original está indisponível.");
+      selection.record = saved;
+      renderOwnerActivityFields();
+      activityDialogStatus.textContent = "Alterações salvas.";
+      loadOwnerOperationalActivity();
+    } catch (error) {
+      if (openedActivity === selection) activityDialogStatus.textContent = friendlyError(error);
+    } finally { activitySave.disabled = false; }
+  });
+
   async function loadOwnerCenter() {
-    if (!isPlatformOwner) return;
+    if (!canReviewOwnerActivity) return;
+    document.getElementById("ownerView").classList.toggle("owner-review-only", !isPlatformOwner);
+    loadOwnerReviewUsers();
     loadOwnerOperationalActivity();
+    if (!isPlatformOwner) return;
     ownerStatus("Carregando indicadores e restaurantes…", "hint");
     try {
       const [overviewRes, restaurantsRes] = await Promise.all([
@@ -2320,7 +2516,7 @@
   function resetOwnerRestaurantForm() {
     document.getElementById("ownerRestaurantForm").reset();
     document.getElementById("ownerRestaurantId").value="";
-    document.getElementById("ownerFormTitle").textContent="Cadastrar restaurante";
+    document.getElementById("ownerFormTitle").textContent="Editar restaurante";
     document.getElementById("ownerOrganizationSelect").disabled=false;
     document.getElementById("ownerRestaurantFormSection").hidden=true;
   }
@@ -2461,15 +2657,12 @@
       document.getElementById("ownerGlobalUsersStatus").textContent = "Não foi possível vincular o usuário: " + friendlyError(error);
     } finally { button.disabled = false; }
   });
-  document.getElementById("ownerNewRestaurantBtn").addEventListener("click",()=>{
-    resetOwnerRestaurantForm(); document.getElementById("ownerRestaurantFormSection").hidden=false;
-    document.getElementById("ownerOrganizationSelect").disabled=false; window.scrollTo(0,document.getElementById("ownerRestaurantFormSection").offsetTop);
-  });
   document.getElementById("ownerCancelRestaurantBtn").addEventListener("click",resetOwnerRestaurantForm);
   document.getElementById("ownerCloseDetailBtn").addEventListener("click",()=>document.getElementById("ownerRestaurantDetail").hidden=true);
   document.getElementById("ownerRestaurantForm").addEventListener("submit",async event=>{
     event.preventDefault(); if(!isPlatformOwner) return;
-    const restaurantId=document.getElementById("ownerRestaurantId").value || null;
+    const restaurantId=document.getElementById("ownerRestaurantId").value;
+    if (!restaurantId) return;
     const organizationId=document.getElementById("ownerOrganizationSelect").value || null;
     const organizationName=document.getElementById("ownerOrganizationName").value.trim();
     const restaurantName=document.getElementById("ownerRestaurantName").value.trim();
@@ -2564,6 +2757,8 @@
     updateGerencialAccess();
     isSpreadsheetOwner = false;
     isPlatformOwner = false;
+    canReviewOwnerActivity = false;
+    document.getElementById("ownerActivityDialog").close();
     platformOwnerData = null;
     platformOwnerDataError = "";
     document.getElementById("ownerNavLink").hidden = true;
