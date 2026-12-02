@@ -11,8 +11,9 @@
 #checklistOpenView .op-step-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;flex-wrap:wrap}
 #checklistOpenView .op-step-nav button{width:auto;min-height:44px}
 #checklistOpenView .op-step-nav progress{width:100%;height:6px;accent-color:var(--accent)}
-#checklistOpenView .op-step-host{touch-action:pan-y}
-#checklistOpenView .op-step-host.op-step-table{overflow:visible}
+#checklistOpenView .op-step-host{touch-action:pan-y;overflow-x:clip}
+#lcLista,#tempMonthTable{overflow-x:clip}
+#checklistOpenView .op-step-host.op-step-table{overflow-x:clip;overflow-y:visible}
 #checklistOpenView .op-step-table table{display:block;min-width:0!important;width:100%}
 #checklistOpenView .op-step-table thead{display:none}
 #checklistOpenView .op-step-table tbody{display:block;width:100%}
@@ -25,6 +26,15 @@
 </style>
 <script>
 (()=>{
+ window.operattoSlideItem = (element, direction) => {
+  if (!element || !element.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  element.getAnimations().forEach(a => { if (a.id === 'operatto-slide') a.cancel(); });
+  const animation = element.animate([
+    { transform: `translateX(${direction > 0 ? 48 : -48}px)`, opacity: 0.25 },
+    { transform: 'translateX(0)', opacity: 1 }
+  ], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+  animation.id = 'operatto-slide';
+ };
  const states=new WeakMap();
  function attach(host, getItems, tableMode=false, paired=null){
   if(!host)return;
@@ -36,7 +46,7 @@
    nav.append(prev,label,next,progress);host.after(nav);host.classList.add('op-step-host');if(tableMode)host.classList.add('op-step-table');
    state={index:0,nav,prev,next,label,progress};states.set(host,state);
    state.refresh=()=>{const items=getItems();state.index=Math.max(0,Math.min(state.index,items.length-1));items.forEach((el,i)=>el.classList.toggle('op-step-hidden',i!==state.index));if(paired)paired().forEach((el,i)=>el.classList.toggle('op-step-hidden',i!==state.index));label.textContent=items.length?'Item '+(state.index+1)+' de '+items.length:'Nenhum item';progress.max=Math.max(1,items.length);progress.value=items.length?state.index+1:0;prev.disabled=state.index===0;next.disabled=state.index>=items.length-1;nav.hidden=items.length===0;};
-   const move=d=>{state.index+=d;state.refresh()};prev.onclick=()=>move(-1);next.onclick=()=>move(1);
+   const move=d=>{const items=getItems();const nextIndex=state.index+d;if(nextIndex<0||nextIndex>=items.length)return;state.index=nextIndex;state.refresh();window.operattoSlideItem(getItems()[state.index],d);};prev.onclick=()=>move(-1);next.onclick=()=>move(1);
    let start=null;host.addEventListener('touchstart',e=>{if(e.touches.length===1&&!e.target.closest('input,select,textarea,button'))start=[e.touches[0].clientX,e.touches[0].clientY];else start=null},{passive:true});host.addEventListener('touchend',e=>{if(!start)return;const t=e.changedTouches[0],dx=t.clientX-start[0],dy=t.clientY-start[1];start=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4)move(dx<0?1:-1)},{passive:true});host.addEventListener('touchcancel',()=>start=null,{passive:true});
    new MutationObserver(()=>state.refresh()).observe(host,{childList:true,subtree:true});
   }
@@ -7306,6 +7316,7 @@
     if (next < 0 || next >= setores[atual].itens.length) return;
     limpezaIndice = next;
     abrirSetor(atual);
+    window.operattoSlideItem(lista.querySelector(".lc-item"), delta);
   }
   lista.addEventListener("touchstart", e => {
     limpezaToque = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null;
@@ -9686,6 +9697,7 @@ function tempMonthNavigate(delta) {
   const next = tempMonthIndex + delta;
   if (next < 0 || next >= TEMP_MONTH_EQUIPMENT.length) return;
   tempMonthIndex = next; tempMonthDraw();
+  window.operattoSlideItem(tempMEl("tempMonthTable").firstElementChild, delta);
 }
 function tempMonthDraw() {
   const box = tempMEl("tempMonthTable"); box.replaceChildren();
