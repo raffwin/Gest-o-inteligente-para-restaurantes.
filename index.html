@@ -1101,6 +1101,7 @@
   <h2>Checklist</h2>
   <p>Qual checklist você vai fazer? Escolha uma lacuna para abrir.</p>
 
+  <p id="checklistTimeNote" class="gerencial-permission-note" role="status"></p>
   <div class="modules" id="checklistGroups">
 
     <button type="button" class="module" data-check="producao"><div class="module-icon"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19h16M6 19V9h12v10M8 9V5h8v4M9 13h6M9 16h6"/></svg></div><strong>Produção da Cozinha</strong><span>Estoque, insumos e preparação</span></button>
@@ -1678,7 +1679,26 @@
   let activeChecklistArea = "checklist";
   let isGerencialPersonalMode = false;
   function canAccessGerencial() { return GERENCIAL_ALLOWED_EMAILS.has(String(currentEmail || "").trim().toLowerCase()); }
+  const TIMED_CHECKLISTS = new Set(["producao", "salao", "copa", "abertura", "fechamento_casa", "fechamento"]);
+  function checklistClock() {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", hourCycle:"h23"}).formatToParts(new Date()).map(p => [p.type,p.value]));
+    return {date: `${parts.year}-${parts.month}-${parts.day}`, hour:Number(parts.hour)};
+  }
+  function checklistAllowed(name, date) {
+    if (!TIMED_CHECKLISTS.has(name) || canAccessGerencial()) return true;
+    const clock = checklistClock();
+    return clock.hour >= 6 && clock.hour < 10 && (!date || date === clock.date);
+  }
+  let timedOpenName = null, timedOpenDate = null;
+  function updateChecklistTime() {
+    const allowed = checklistAllowed("producao");
+    const note = document.getElementById("checklistTimeNote");
+    if (note) note.textContent = canAccessGerencial() ? "Prazo: 06h às 10h (Brasília). Sua conta possui acesso sem restrição." : allowed ? "Disponível até 10h de hoje (horário de Brasília)." : "Bloqueado. Próxima liberação: " + (checklistClock().hour < 6 ? "hoje" : "amanhã") + " às 06h (Brasília).";
+    document.querySelectorAll("#checklistGroups .module").forEach(b => { b.disabled = !checklistAllowed(b.dataset.check); });
+    if (timedOpenName && !document.getElementById("checklistOpenView").hidden && !checklistAllowed(timedOpenName, timedOpenDate)) closeChecklist();
+  }
   function updateGerencialAccess() {
+    updateChecklistTime();
     const allowed = canAccessGerencial();
     const note = document.getElementById("gerencialPermissionNote");
     if (note) note.hidden = allowed;
@@ -4987,7 +5007,7 @@
     if (!config || !root || !title) return;
     title.textContent = config.title;
     const now = new Date();
-    const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const today = TIMED_CHECKLISTS.has(name) ? checklistClock().date : new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     root.replaceChildren();
     const fields = document.createElement("div"); fields.className = "row";
     fields.innerHTML = '<div><label for="sheetDate">Data</label><input id="sheetDate" type="date"></div><div><label for="sheetResponsible">Responsável</label><input id="sheetResponsible" type="text" maxlength="120" placeholder="Nome do responsável"></div>';
@@ -5031,6 +5051,7 @@
     const ownerRecordDetail = document.createElement("div"); ownerRecordDetail.className = "owner-activity"; ownerRecordDetail.style.marginTop = "12px";
     ownerHistory.append(ownerHeading, ownerHistoryStatus, ownerHistoryWrap, ownerRecordDetail);
     const dateInput = fields.querySelector("#sheetDate"), responsible = fields.querySelector("#sheetResponsible"); dateInput.value = today;
+    if (TIMED_CHECKLISTS.has(name) && !canAccessGerencial()) { dateInput.min = today; dateInput.max = today; dateInput.disabled = true; }
     let loadRequest = 0;
     function localKey(date) { return "operatto_sheet_checklist_v1_" + (currentEmail || "local") + "_" + name + "_" + date; }
     function migrationKey(uid) { return "operatto_sheet_checklist_migrated_v1_" + uid + "_" + name; }
@@ -5042,6 +5063,7 @@
     }
     function cacheLocal(date, payload) { try { localStorage.setItem(localKey(date), JSON.stringify(payload)); } catch (_) {} }
     async function migrateLocalRecords(uid) {
+      if (TIMED_CHECKLISTS.has(name) && !canAccessGerencial()) return;
       try { if (localStorage.getItem(migrationKey(uid)) === "1") return; } catch (_) {}
       const prefix = "operatto_sheet_checklist_v1_" + (currentEmail || "local") + "_" + name + "_";
       const localRows = [];
@@ -5130,6 +5152,7 @@
 
     async function loadFromSupabase() {
       const date = dateInput.value, request = ++loadRequest;
+      if (!checklistAllowed(name, date)) return;
       if (!currentUserId) { applyRecord(null); status.textContent = "Entre na sua conta para carregar e salvar no Supabase."; status.className = "sim warning"; return; }
       const localAtStart = readLocal(date);
       if (localAtStart) applyRecord(localAtStart);
@@ -5174,7 +5197,7 @@
           const local = readLocal(date);
           const localTime = Date.parse(local && (local.updated_at || local.updatedAt) || "") || 0;
           const remoteTime = Date.parse(data.updated_at || "") || 0;
-          if (local && localTime > remoteTime && (!data.user_id || data.user_id === currentUserId)) {
+          if (checklistAllowed(name, date) && local && localTime > remoteTime && (!data.user_id || data.user_id === currentUserId)) {
             applyRecord(local);
             const { error: syncError } = await supabaseClient.from("spreadsheet_checklists").upsert({
               user_id: currentUserId, checklist_key: name, checklist_date: date,
@@ -5190,7 +5213,7 @@
           }
         } else {
           const local = readLocal(date); applyRecord(local);
-          if (local) {
+          if (local && checklistAllowed(name, date)) {
             const { error: migrationError } = await supabaseClient.from("spreadsheet_checklists").upsert({
               user_id: currentUserId, checklist_key: name, checklist_date: date,
               responsible: local.responsible || "", responses: Array.isArray(local.responses) ? local.responses : [],
@@ -5259,6 +5282,7 @@
       sharePdf(doc, "operatto_checklist_" + name + "_" + date + ".pdf");
     });
     save.addEventListener("click", async () => {
+      if (!checklistAllowed(name, dateInput.value)) { alert("Prazo encerrado ou data não permitida."); updateChecklistTime(); return; }
       if (!currentUserId) { status.textContent = "Entre na sua conta para salvar no Supabase."; status.className = "sim negative"; return; }
       if (!dateInput.value) { status.textContent = "Informe a data do checklist."; status.className = "sim warning"; return; }
       const date = dateInput.value;
@@ -5703,6 +5727,7 @@
   }
 
   function resetChecklistScreen() {
+    timedOpenName = null; timedOpenDate = null;
     isGerencialPersonalMode = false;
     const gerencial = activeChecklistArea === "gerencial";
     document.getElementById("checklistHome").hidden = gerencial;
@@ -5730,6 +5755,9 @@
       setTempStatus("Não foi possível carregar os dados da conta: " + tempError, "negative");
     }
   }  async function openChecklist(name) {
+    if (!checklistAllowed(name)) { updateChecklistTime(); return; }
+    timedOpenName = TIMED_CHECKLISTS.has(name) ? name : null;
+    timedOpenDate = timedOpenName ? checklistClock().date : null;
     if (GERENCIAL_CHECKLISTS.has(name) && !canAccessGerencial()) return;
     isGerencialPersonalMode = GERENCIAL_CHECKLISTS.has(name) && canAccessGerencial();
     if (name === "temperatura" && isGerencialPersonalMode && isPlatformOwner) await loadGerencialOwnTemperatureData();
@@ -5778,6 +5806,8 @@
 
   document.getElementById("gerencialBackBtn").addEventListener("click", () => showScreen("home"));
   updateGerencialAccess();
+  setInterval(updateChecklistTime, 1000);
+  document.addEventListener("visibilitychange", updateChecklistTime);
   document.querySelectorAll("#checklistGroups .module, #gerencialGroups .module").forEach(btn => {
     btn.addEventListener("click", () => openChecklist(btn.dataset.check));
   });
