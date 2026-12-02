@@ -1,3 +1,6 @@
+
+
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -1103,7 +1106,7 @@
     <div id="tempMonthRoot">
       <div class="section">
         <div class="cc-header">
-          <div><h2 class="cc-title">Registro de Controle de Temperatura de Equipamentos</h2><div class="cc-subtitle">Preencha a temperatura de cada equipamento no dia correspondente.</div></div>
+          <div><h2 class="cc-title">Registro de Controle de Temperatura de Equipamentos</h2><div class="cc-subtitle">Selecione o dia, registre um equipamento por vez e deslize para navegar.</div></div>
           <div class="row" style="max-width:420px">
             <div><label for="tempMonthPicker">Mês</label><input id="tempMonthPicker" type="month"></div>
             <div><label for="tempMonthUnit">Unidade</label><input id="tempMonthUnit" type="text" maxlength="80" value="SUDOESTE"></div>
@@ -1111,7 +1114,7 @@
         </div>
         <div class="table-wrap" id="tempMonthTable"></div>
         <div class="actions" style="margin-top:12px">
-          <button type="button" id="tempMonthSave">Salvar temperaturas</button>
+          <button type="button" id="tempMonthSave">Salvar aferição</button>
           <button type="button" class="btn-edit" id="tempMonthPdf">Gerar PDF mensal</button>
         </div>
         <div class="sim" id="tempMonthStatus" role="status" aria-live="polite"></div>
@@ -9571,41 +9574,50 @@ function tempMonthOut(name, value) {
   return r.kind === "min" ? v < r.value : r.kind === "range" ? v < r.min || v > r.max : v > r.value;
 }
 function tempMonthStatus(text, cls) { const e = tempMEl("tempMonthStatus"); e.textContent = text || ""; e.className = "sim " + (cls || ""); }
+let tempMonthIndex = 0, tempMonthDay = "", tempMonthLoading = false;
+function tempMonthSelectedKey() { return tempMonthKey(tempMonthDay, TEMP_MONTH_EQUIPMENT[tempMonthIndex].name); }
+function tempMonthNavigate(delta) {
+  if (tempMonthBusy || tempMonthLoading) return;
+  const next = tempMonthIndex + delta;
+  if (next < 0 || next >= TEMP_MONTH_EQUIPMENT.length) return;
+  tempMonthIndex = next; tempMonthDraw();
+}
 function tempMonthDraw() {
   const box = tempMEl("tempMonthTable"); box.replaceChildren();
-  const p = tempMonthRef.split("-"), year = Number(p[0]), month = Number(p[1]);
-  const days = new Date(year, month, 0).getDate(), today = localStamp();
-  const table = document.createElement("table"); table.className = "dash-table temp-month-grid";
-  table.style.minWidth = "1450px"; table.style.fontSize = "10px"; table.style.tableLayout = "fixed";
-  const colgroup = document.createElement("colgroup");
-  [36, 155].concat(Array(days).fill(38)).forEach(w => { const c = document.createElement("col"); c.style.width = w + "px"; colgroup.appendChild(c); });
-  table.appendChild(colgroup);
-  const thead = document.createElement("thead"), trh = document.createElement("tr");
-  ["SETOR", "EQUIPAMENTOS"].forEach(label => { const th = document.createElement("th"); th.textContent = label; th.rowSpan = 2; th.style.textAlign = "center"; trh.appendChild(th); });
-  const tempHeading = document.createElement("th"); tempHeading.colSpan = days; tempHeading.textContent = "TEMPERATURA °C"; tempHeading.style.textAlign = "center"; trh.appendChild(tempHeading); thead.appendChild(trh);
-  const trd = document.createElement("tr");
-  for (let d = 1; d <= days; d++) { const th = document.createElement("th"); th.textContent = String(d).padStart(2, "0"); th.style.textAlign = "center"; trd.appendChild(th); }
-  thead.appendChild(trd); table.appendChild(thead);
-  const tbody = document.createElement("tbody");
-  TEMP_MONTH_GROUPS.forEach(group => group.items.forEach((name, index) => {
-    const tr = document.createElement("tr");
-    if (index === 0) { const g = document.createElement("td"); g.rowSpan = group.items.length; g.textContent = group.name; g.style.cssText = "font-weight:700;text-align:center;background:#262A30;color:#B5D1DA;writing-mode:vertical-rl;transform:rotate(180deg)"; tr.appendChild(g); }
-    const label = document.createElement("td"); label.textContent = name; label.style.fontWeight = "600"; tr.appendChild(label);
-    for (let d = 1; d <= days; d++) {
-      const date = tempMonthRef + "-" + String(d).padStart(2, "0"), key = tempMonthKey(date, name), td = document.createElement("td");
-      const input = document.createElement("input"); input.type = "number"; input.step = "0.1"; input.setAttribute("aria-label", name + ", " + date); input.style.cssText = "width:100%;min-width:0;margin:0;padding:3px 1px;text-align:center;font-size:11px";
-      input.value = tempMonthValues[key] == null ? "" : tempMonthValues[key];
-      if (date > today) input.disabled = true;
-      if (input.value !== "" && tempMonthOut(name, input.value)) input.style.color = "#E58A8A";
-      input.addEventListener("input", () => { tempMonthValues[key] = input.value; tempMonthChanged.add(key); input.style.color = input.value !== "" && tempMonthOut(name, input.value) ? "#E58A8A" : "var(--text)"; tempMonthStatus("Há alterações sem salvar.", "warning"); });
-      td.appendChild(input); tr.appendChild(td);
-    }
-    tbody.appendChild(tr);
-  }));
-  table.appendChild(tbody); box.appendChild(table);
+  const today = localStamp(), p = tempMonthRef.split("-");
+  const last = new Date(Number(p[0]), Number(p[1]), 0).getDate();
+  const max = tempMonthRef === today.slice(0,7) ? today : tempMonthRef + "-" + String(last).padStart(2,"0");
+  if (!tempMonthDay.startsWith(tempMonthRef + "-") || tempMonthDay > max) tempMonthDay = max;
+  const eq = TEMP_MONTH_EQUIPMENT[tempMonthIndex], key = tempMonthSelectedKey();
+  const panel = document.createElement("div"); panel.style.cssText = "max-width:540px;margin:12px auto;padding:20px;border:1px solid #41464e;border-radius:14px;touch-action:pan-y";
+  panel.innerHTML = `<label for="tempReadingDay">Data da aferição</label><input id="tempReadingDay" type="date"><div style="margin:20px 0 8px;opacity:.75;font-size:12px" id="tempStepLabel"></div><h2 id="tempEquipmentName" style="margin:0 0 12px"></h2><div id="tempProgress" style="height:4px;background:#41464e;border-radius:4px;margin-bottom:20px"><div style="height:100%;background:#91b7c4;border-radius:4px"></div></div><label for="tempReadingValue">Temperatura (°C)</label><input id="tempReadingValue" type="number" step="0.1" min="-100" max="150" style="font-size:28px;text-align:center;width:100%"><div id="tempReadingHint" style="margin:10px 0;min-height:24px"></div><div style="display:flex;gap:10px;justify-content:space-between;margin-top:18px"><button type="button" class="btn-edit" id="tempPrev">Anterior</button><button type="button" class="btn-edit" id="tempNext">Próximo</button></div><div style="text-align:center;opacity:.7;font-size:12px;margin-top:12px">Deslize para a esquerda ou direita para navegar.</div>`;
+  box.appendChild(panel);
+  const day = tempMEl("tempReadingDay"), input = tempMEl("tempReadingValue"), hint = tempMEl("tempReadingHint");
+  day.min = tempMonthRef + "-01"; day.max = max; day.value = tempMonthDay;
+  day.disabled = input.disabled = tempMonthBusy || tempMonthLoading;
+  tempMEl("tempStepLabel").textContent = eq.group + " · Equipamento " + (tempMonthIndex+1) + " de " + TEMP_MONTH_EQUIPMENT.length;
+  tempMEl("tempEquipmentName").textContent = eq.name;
+  tempMEl("tempProgress").firstElementChild.style.width = ((tempMonthIndex+1)/TEMP_MONTH_EQUIPMENT.length*100) + "%";
+  input.value = tempMonthValues[key] ?? "";
+  function refresh() {
+    const r = tempMonthRule(eq.name), range = r.kind === "range" ? r.min + " a " + r.max : (r.kind === "min" ? "≥ " : "≤ ") + r.value;
+    const bad = input.value !== "" && tempMonthOut(eq.name,input.value);
+    input.style.color = bad ? "#E58A8A" : "var(--text)";
+    hint.textContent = "Referência: " + range + " °C · " + (tempMonthChanged.has(key) ? "Não salvo" : input.value === "" ? "Pendente" : "Registrado") + (bad ? " · Fora do parâmetro" : "");
+  }
+  refresh();
+  day.addEventListener("change", () => { if (!day.value || day.value < day.min || day.value > day.max) { day.value = tempMonthDay; return; } tempMonthDay = day.value; tempMonthIndex = 0; tempMonthDraw(); });
+  input.addEventListener("input", () => { tempMonthValues[key] = input.value; tempMonthChanged.add(key); refresh(); tempMonthStatus("Há alterações sem salvar.", "warning"); });
+  const prev = tempMEl("tempPrev"), next = tempMEl("tempNext");
+  prev.disabled = tempMonthIndex === 0 || tempMonthBusy || tempMonthLoading; next.disabled = tempMonthIndex === TEMP_MONTH_EQUIPMENT.length-1 || tempMonthBusy || tempMonthLoading;
+  prev.onclick = () => tempMonthNavigate(-1); next.onclick = () => tempMonthNavigate(1);
+  let start = null;
+  panel.addEventListener("touchstart", e => { if (e.touches.length === 1 && !e.target.closest("input,button")) start = [e.touches[0].clientX,e.touches[0].clientY]; }, {passive:true});
+  panel.addEventListener("touchcancel", () => { start = null; });
+  panel.addEventListener("touchend", e => { if (!start) return; const t = e.changedTouches[0], dx = t.clientX-start[0], dy = t.clientY-start[1]; start = null; if (Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)*1.5) tempMonthNavigate(dx<0?1:-1); }, {passive:true});
 }
 async function tempMonthLoad(month) {
-  tempMonthRef = month; tempMEl("tempMonthPicker").value = month; tempMonthStatus("Carregando temperaturas...", "hint");
+  tempMonthLoading = true; tempMEl("tempMonthSave").disabled = true; tempMEl("tempMonthPicker").disabled = true; tempMEl("tempMonthTable").replaceChildren(); tempMonthRef = month; tempMEl("tempMonthPicker").value = month; tempMonthStatus("Carregando temperaturas...", "hint");
   const p = month.split("-"), last = new Date(Number(p[0]), Number(p[1]), 0).getDate();
   try {
     const from = month + "-01", to = month + "-" + String(last).padStart(2, "0");
@@ -9621,14 +9633,15 @@ async function tempMonthLoad(month) {
       const row = window.operattoOwnerPreferredRecord(tempMonthRows.filter(r => r.reading_date === date && r.equipment_name === name), "updated_at");
       if (row) tempMonthValues[key] = String(row.temperature);
     });
-    tempMonthChanged.clear(); tempMonthDraw(); tempMonthStatus("");
-  } catch (error) { tempMonthRows = []; tempMonthValues = {}; tempMonthDraw(); tempMonthStatus("Não foi possível carregar: " + friendlyError(error), "negative"); }
+    tempMonthChanged.clear(); tempMonthStatus("");
+  } catch (error) { tempMonthRows = []; tempMonthValues = {}; tempMonthChanged.clear(); tempMonthStatus("Não foi possível carregar: " + friendlyError(error), "negative"); }
+  finally { tempMonthLoading = false; tempMEl("tempMonthSave").disabled = false; tempMEl("tempMonthPicker").disabled = false; tempMonthDraw(); }
 }
 async function tempMonthSave() {
-  if (tempMonthBusy || tempMonthChanged.size === 0) { if (!tempMonthBusy) tempMonthStatus("Nenhuma alteração para salvar.", "hint"); return; }
-  const btn = tempMEl("tempMonthSave"); tempMonthBusy = true; btn.disabled = true; tempMonthStatus("Salvando temperaturas...", "hint");
+  if (tempMonthBusy || tempMonthLoading || !tempMonthChanged.has(tempMonthSelectedKey())) { if (!tempMonthBusy) tempMonthStatus("Nenhuma alteração para salvar.", "hint"); return; }
+  const btn = tempMEl("tempMonthSave"); tempMonthBusy = true; btn.disabled = true; tempMEl("tempMonthPicker").disabled = true; tempMonthDraw(); tempMonthStatus("Salvando temperaturas...", "hint");
   try {
-    for (const key of Array.from(tempMonthChanged)) {
+    for (const key of [tempMonthSelectedKey()]) {
       const split = key.indexOf("|"), date = key.slice(0, split), name = key.slice(split + 1), value = String(tempMonthValues[key] == null ? "" : tempMonthValues[key]).trim();
       if (value === "") {
         const del = await supabaseClient.from("equipment_temperature_monthly").delete().eq("reading_date", date).eq("equipment_name", name);
@@ -9639,9 +9652,9 @@ async function tempMonthSave() {
         if (res.error) throw res.error;
       }
     }
-    tempMonthChanged.clear(); await tempMonthLoad(tempMonthRef); tempMonthStatus("Temperaturas salvas na nuvem.", "positive");
+    tempMonthChanged.delete(tempMonthSelectedKey()); tempMonthStatus("Aferição salva na nuvem." + (tempMonthChanged.size ? " Há outras alterações sem salvar." : ""), "positive");
   } catch (error) { tempMonthStatus("Não foi possível salvar: " + friendlyError(error), "negative"); }
-  tempMonthBusy = false; btn.disabled = false;
+  tempMonthBusy = false; btn.disabled = false; tempMEl("tempMonthPicker").disabled = false; tempMonthDraw();
 }
 function tempMonthPdf() {
   const JsPDF = window.jspdf && window.jspdf.jsPDF;
@@ -9796,3 +9809,7 @@ function quoteGeneratePdf() {
 
 </body>
 </html>
+
+
+
+
