@@ -12,7 +12,10 @@
 #checklistOpenView .op-step-nav button{width:auto;min-height:44px}
 #checklistOpenView .op-step-nav progress{width:100%;height:6px;accent-color:var(--accent)}
 #checklistOpenView .op-step-host{touch-action:pan-y;overflow-x:clip}
-#lcLista,#tempMonthTable{overflow-x:clip}
+#lcLista,#tempMonthTable{overflow-x:hidden;touch-action:pan-y}
+@keyframes opSlideFallback{from{transform:translate3d(var(--op-slide-offset),0,0);opacity:.45}to{transform:translate3d(0,0,0);opacity:1}}
+.op-slide-fallback{animation:opSlideFallback .38s cubic-bezier(.22,.75,.25,1) both!important}
+@media(prefers-reduced-motion:reduce){.op-slide-fallback{animation:none!important}}
 #checklistOpenView .op-step-host.op-step-table{overflow-x:clip;overflow-y:visible}
 #checklistOpenView .op-step-table table{display:block;min-width:0!important;width:100%}
 #checklistOpenView .op-step-table thead{display:none}
@@ -27,13 +30,23 @@
 <script>
 (()=>{
  window.operattoSlideItem = (element, direction) => {
-  if (!element || !element.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  element.getAnimations().forEach(a => { if (a.id === 'operatto-slide') a.cancel(); });
-  const animation = element.animate([
-    { transform: `translateX(${direction > 0 ? 48 : -48}px)`, opacity: 0.25 },
-    { transform: 'translateX(0)', opacity: 1 }
-  ], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-  animation.id = 'operatto-slide';
+  if (!element || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const host = element.parentElement;
+  const distance = Math.max(120, Math.min(420, (host?.clientWidth || 320) * .85));
+  const offset = (direction > 0 ? 1 : -1) * distance;
+  if (element.getAnimations) element.getAnimations().forEach(a => { if (a.id === 'operatto-slide') a.cancel(); });
+  if (element.animate) {
+    const animation = element.animate([
+      { transform: `translate3d(${offset}px,0,0)`, opacity: .45 },
+      { transform: 'translate3d(0,0,0)', opacity: 1 }
+    ], { duration: 380, easing: 'cubic-bezier(.22,.75,.25,1)' });
+    animation.id = 'operatto-slide';
+  } else {
+    element.style.setProperty('--op-slide-offset', offset + 'px');
+    element.classList.remove('op-slide-fallback');
+    void element.offsetWidth;
+    element.classList.add('op-slide-fallback');
+  }
  };
  const states=new WeakMap();
  function attach(host, getItems, tableMode=false, paired=null){
@@ -671,7 +684,7 @@
 
 <style>
 #operatto-limpeza #lcLista {display:grid;grid-template-columns:minmax(0,1fr);touch-action:pan-y;gap:12px}
-#operatto-limpeza #lcLista .lc-item {padding:24px 18px;animation:lcEnter .18s ease-out}
+#operatto-limpeza #lcLista .lc-item {padding:24px 18px}
 #operatto-limpeza #lcLista .lc-nome {font-size:24px;text-align:center;min-height:90px;display:grid;place-items:center;margin:18px 0}
 #operatto-limpeza #lcLista .lc-opcoes button {min-height:72px;white-space:normal}
 #operatto-limpeza .lc-etapa {text-align:center;color:var(--muted);font-size:12px;margin:12px 0}
@@ -7349,7 +7362,7 @@
     window.operattoSlideItem(lista.querySelector(".lc-item"), delta);
   }
   lista.addEventListener("touchstart", e => {
-    limpezaToque = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null;
+    limpezaToque = e.touches.length === 1 && !e.target.closest("button,input,select,textarea") ? [e.touches[0].clientX, e.touches[0].clientY] : null;
   }, {passive:true});
   lista.addEventListener("touchcancel", () => { limpezaToque = null; });
   lista.addEventListener("touchend", e => {
