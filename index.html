@@ -1,6 +1,7 @@
 
 
 
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -16,8 +17,8 @@
 #checklistOpenView .op-step-nav progress{width:100%;height:6px;accent-color:var(--accent)}
 #checklistOpenView .op-step-host{touch-action:pan-y;overflow-x:clip}
 #lcLista,#tempMonthTable{overflow-x:hidden;touch-action:pan-y}
-@keyframes opSlideFallback{from{transform:translate3d(var(--op-slide-offset),0,0);opacity:.45}to{transform:translate3d(0,0,0);opacity:1}}
-.op-slide-fallback{animation:opSlideFallback .38s cubic-bezier(.22,.75,.25,1) both!important}
+@keyframes opSlideFallback{from{transform:translate3d(var(--op-slide-offset),0,0);opacity:.78}to{transform:translate3d(0,0,0);opacity:1}}
+.op-slide-fallback{animation:opSlideFallback .32s cubic-bezier(.22,.8,.25,1) both!important}
 @media(prefers-reduced-motion:reduce){.op-slide-fallback{animation:none!important}}
 #checklistOpenView .op-step-host.op-step-table{overflow-x:clip;overflow-y:visible}
 #checklistOpenView .op-step-table table{display:block;min-width:0!important;width:100%}
@@ -35,14 +36,14 @@
  window.operattoSlideItem = (element, direction) => {
   if (!element || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const host = element.parentElement;
-  const distance = Math.max(120, Math.min(420, (host?.clientWidth || 320) * .85));
+  const distance = Math.max(72, Math.min(240, (host?.clientWidth || 320) * .55));
   const offset = (direction > 0 ? 1 : -1) * distance;
   if (element.getAnimations) element.getAnimations().forEach(a => { if (a.id === 'operatto-slide') a.cancel(); });
   if (element.animate) {
     const animation = element.animate([
-      { transform: `translate3d(${offset}px,0,0)`, opacity: .45 },
+      { transform: `translate3d(${offset}px,0,0)`, opacity: .78 },
       { transform: 'translate3d(0,0,0)', opacity: 1 }
-    ], { duration: 380, easing: 'cubic-bezier(.22,.75,.25,1)' });
+    ], { duration: 320, easing: 'cubic-bezier(.22,.8,.25,1)' });
     animation.id = 'operatto-slide';
   } else {
     element.style.setProperty('--op-slide-offset', offset + 'px');
@@ -90,11 +91,11 @@
   <style>
     /* ===== OPERATTO — tema escuro (azul-acinzentado) ===== */
     :root {
-      --bg: #17191D; --sidebar: #121417; --surface: #202329; --hover: #292E35; --border: #30343B;
-      --text: #F0F1F3; --muted: #9298A2; --accent: #56899A; --accent-hover: #6498A9;
-      --accent-soft: #252D34; --accent-text: #B5D1DA; --field: #15181B; --field-border: #3A3F47;
+      --bg: #15191C; --sidebar: #101417; --surface: #1D2428; --hover: #283238; --border: #354047;
+      --text: #E8EEF0; --muted: #A2AFB5; --accent: #659BA8; --accent-hover: #79ADBA;
+      --accent-soft: #22363D; --accent-text: #B8DCE3; --field: #13191D; --field-border: #405057;
       --ok: #78B69A; --bad: #E58A8A; --warn: #D9A55B;
-      --btn: #4B7B8B;
+      --btn: #356A79;
       color-scheme: dark;
     }
     * { box-sizing: border-box; }
@@ -120,7 +121,7 @@
     .nav { display: grid; gap: 5px; }
     .nav a { display: flex; align-items: center; gap: 12px; padding: 12px; color: var(--muted); text-decoration: none; font-size: 13px; border-radius: 5px; transition: .2s; cursor: pointer; border-left: 2px solid transparent; }
     .nav a:hover { background: var(--surface); color: var(--text); }
-    .nav a.active { background: #252D34; color: var(--accent-text); border-left-color: var(--accent); }
+    .nav a.active { background: #22363D; color: var(--accent-text); border-left-color: var(--accent); }
     .nav svg { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
     .bottom { margin-top: auto; border-top: 1px solid var(--border); padding-top: 18px; }
     .profile { display: flex; align-items: center; gap: 11px; padding: 10px; }
@@ -651,13 +652,13 @@
     .terms-eyebrow { font-size: 10px; letter-spacing: 2px; color: var(--accent); font-weight: 700; }
     .terms-content h1 { font-family: "Manrope", sans-serif; font-size: clamp(26px, 5vw, 36px); line-height: 1.15; letter-spacing: -1px; margin: 14px 0 10px; }
     .terms-description { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0 0 22px; }
-    .terms-scroll { background: #15181B; border: 1px solid var(--border); border-radius: 7px; padding: 20px; max-height: 310px; overflow-y: auto; }
+    .terms-scroll { background: #13191D; border: 1px solid var(--border); border-radius: 7px; padding: 20px; max-height: 310px; overflow-y: auto; }
     .terms-scroll h3 { color: var(--text); font-size: 13px; margin: 0 0 7px; }
     .terms-scroll p { font-size: 12px; line-height: 1.75; color: var(--muted); margin: 0 0 20px; }
     .terms-scroll .terms-date { color: #717782; margin-bottom: 0; }
     .terms-checkbox { display: flex; align-items: flex-start; gap: 12px; margin: 22px 0; cursor: pointer; font-size: 12px; line-height: 1.6; color: #C3C8CE; position: relative; }
     .terms-checkbox input { position: absolute; opacity: 0; pointer-events: none; width: auto; margin: 0; }
-    .custom-check { flex-shrink: 0; width: 18px; height: 18px; border: 1px solid #52606E; border-radius: 4px; margin-top: 1px; background: #15181B; }
+    .custom-check { flex-shrink: 0; width: 18px; height: 18px; border: 1px solid #52606E; border-radius: 4px; margin-top: 1px; background: #13191D; }
     .terms-checkbox input:focus-visible + .custom-check { outline: 2px solid var(--accent); outline-offset: 2px; }
     .terms-checkbox input:checked + .custom-check { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2315181B' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 14px no-repeat; border-color: var(--accent); }
     #terms-accept { width: 100%; padding: 16px; border-radius: 6px; font-weight: 800; font-size: 11px; letter-spacing: 1.3px; display: flex; justify-content: space-between; align-items: center; }
@@ -697,6 +698,33 @@
 #operatto-limpeza .lc-nav button:disabled {opacity:.4}
 @keyframes lcEnter {from {opacity:.65;transform:translateX(8px)} to {opacity:1;transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){#operatto-limpeza #lcLista .lc-item{animation:none}}
+</style>
+<style>
+/* OPERATTO — acabamento grafite e petróleo */
+:root { --op-motion: cubic-bezier(.22,.8,.25,1); }
+header { background:var(--sidebar); }
+.card,.section,.panel,.module,.settings,.modal-card,.count-chart-card { border-radius:10px; box-shadow:none; }
+.count-chart-card { background:var(--surface); }
+.module { border:1px solid var(--border); }
+.module:hover:not(:disabled) { transform:translateY(-2px); border-color:var(--accent); }
+.module-icon,.op-category-icon { border-radius:7px; border:1px solid var(--border); }
+.nav a { border-radius:6px; }
+.nav a.active { background:var(--accent-soft); }
+button { border-radius:7px; transition:background-color .18s ease,border-color .18s ease,color .18s ease,transform .16s var(--op-motion); }
+button:active:not(:disabled) { transform:scale(.985); }
+#pdfBtn { background:var(--btn); } #pdfBtn:hover { background:#427C8C; }
+input,select,textarea { border-radius:7px; }
+input:focus,select:focus,textarea:focus { box-shadow:0 0 0 2px #659BA82b; }
+.dash-table th { background:var(--field); }
+.panel-row,.movement,.stock-item,.dash-table td,.dash-table th { border-bottom-color:var(--border); }
+#operatto-limpeza #lcLista .lc-item { border-radius:10px; border-color:var(--border); }
+#checklistOpenView .op-step-nav button,#operatto-limpeza .lc-nav button { min-height:44px; border-radius:7px; }
+progress { accent-color:var(--accent); }
+@keyframes tabIn { from { opacity:.65;transform:translateY(5px); } to {opacity:1;transform:none;} }
+@keyframes homeRise { from { opacity:.6;transform:translateY(8px); } to {opacity:1;transform:none;} }
+@keyframes logoReveal { from {opacity:.5;transform:scale(.96);} to {opacity:1;transform:none;} }
+.enter { animation-duration:.22s; animation-timing-function:var(--op-motion); }
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; } }
 </style>
 </head>
 
