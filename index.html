@@ -1,9 +1,6 @@
 
 
 
-
-
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -818,8 +815,8 @@
 <header>
   <button type="button" class="menu-button" id="menuBtn" aria-label="Abrir menu">≡</button>
   <div class="breadcrumb">OPERATTO / <strong id="crumb">Início</strong></div>
-  <div class="header-right">Painel de gestão</div>
-</header>
+  <div class="header-right">Painel de gestão</div><button type="button" id="opAlertsBtn" hidden aria-label="Alertas gerenciais" style="width:auto;min-width:44px;padding:8px;position:relative;background:transparent;color:inherit;border:1px solid var(--border)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="opAlertsCount" style="color:#ff7777;font-weight:bold"></span></button>
+</header><dialog id="opAlertsDialog" style="background:var(--surface,#222327);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:12px;width:min(92vw,560px);max-height:80vh;overflow:auto;padding:20px"><h2>Alertas gerenciais</h2><p id="opAlertsStatus" role="status"></p><div id="opAlertsList"></div><button type="button" id="opAlertsClose">Fechar</button></dialog>
 
 <!-- Tela de login e recuperação de senha -->
 <div class="login-overlay" id="loginOverlay" hidden>
@@ -2816,6 +2813,7 @@
   }
 
   function showLogin(infoMessage) {
+    clearInterval(opAlertsTimer); document.getElementById("opAlertsBtn").hidden=true; if(document.getElementById("opAlertsDialog").open) document.getElementById("opAlertsDialog").close();
     currentUser = null;
     currentUserId = null;
     currentEmail = "";
@@ -2868,6 +2866,39 @@
     return isSpreadsheetOwner;
   }
 
+
+  let opAlertsTimer, opAlertsBusy = false;
+  async function refreshOpAlerts() {
+    const btn = document.getElementById("opAlertsBtn"), dlg = document.getElementById("opAlertsDialog");
+    const status = document.getElementById("opAlertsStatus"), list = document.getElementById("opAlertsList");
+    btn.hidden = !canAccessGerencial() || !currentUserId;
+    if (btn.hidden) { list.replaceChildren(); document.getElementById("opAlertsCount").textContent = ""; if(dlg.open) dlg.close(); return; }
+    if (opAlertsBusy) return;
+    opAlertsBusy = true; const uid = currentUserId;
+    try {
+      const {data,error} = await supabaseClient.rpc("operatto_alertas_listar");
+      if(error) throw error;
+      if(uid !== currentUserId || !canAccessGerencial()) return;
+      const records = data || [];
+      document.getElementById("opAlertsCount").textContent = records.filter(r=>!r.lido).length || "";
+      status.textContent = records.length ? "Histórico de prazos encerrados" : "Nenhum alerta registrado.";
+      list.replaceChildren();
+      const titles = {producao:"Produção da cozinha",salao:"Salão",copa:"Copa",abertura:"Abertura da casa",fechamento_casa:"Fechamento da casa"};
+      records.forEach(r=>{
+        const card=document.createElement("div"); card.style.cssText="padding:12px;margin:10px 0;border:1px solid var(--border,#444);border-radius:8px";
+        const title=document.createElement("strong"); title.textContent=titles[r.checklist_key] || r.checklist_key;
+        const detail=document.createElement("p"); detail.textContent=(r.respondidos===0?"Checklist não realizado":"Checklist incompleto")+" — "+r.respondidos+" de "+r.total+" itens"; detail.style.color="#ff7777";
+        const date=document.createElement("p"); date.textContent=r.dia.split("-").reverse().join("/")+" • Prazo: "+(r.checklist_key==="fechamento_casa"?"22:20":"10:00");
+        card.append(title,detail,date);
+        if(!r.lido){const b=document.createElement("button"); b.type="button"; b.textContent="Marcar como lido"; b.onclick=async()=>{b.disabled=true; const result=await supabaseClient.rpc("operatto_alertas_ler",{p_dia:r.dia,p_chave:r.checklist_key}); if(result.error){status.textContent="Não foi possível marcar como lido.";b.disabled=false;}else await refreshOpAlerts();};card.append(b);}
+        list.append(card);
+      });
+    } catch(e){if(uid===currentUserId){status.textContent="Alertas indisponíveis. Verifique a instalação do SQL."; document.getElementById("opAlertsCount").textContent="!";}}
+    finally{opAlertsBusy=false;}
+  }
+  document.getElementById("opAlertsBtn").onclick=()=>{document.getElementById("opAlertsDialog").showModal();refreshOpAlerts();};
+  document.getElementById("opAlertsClose").onclick=()=>document.getElementById("opAlertsDialog").close();
+
   async function enterApp(user) {
     currentUserId = user.id;
     currentEmail = user.email || "";
@@ -2888,6 +2919,7 @@
     await resolvePlatformOwnerAccess();
     await resolveSpreadsheetOwnerAccess();
     showScreen("home");
+    clearInterval(opAlertsTimer); refreshOpAlerts(); opAlertsTimer=setInterval(refreshOpAlerts,60000);
 
     await syncFromCloud();
   }
