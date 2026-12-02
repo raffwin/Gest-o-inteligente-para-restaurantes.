@@ -1,3 +1,9 @@
+
+
+
+
+
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -1694,19 +1700,21 @@
   function canAccessGerencial() { return GERENCIAL_ALLOWED_EMAILS.has(String(currentEmail || "").trim().toLowerCase()); }
   const TIMED_CHECKLISTS = new Set(["producao", "salao", "copa", "abertura", "fechamento_casa", "fechamento"]);
   function checklistClock() {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", hourCycle:"h23"}).formatToParts(new Date()).map(p => [p.type,p.value]));
-    return {date: `${parts.year}-${parts.month}-${parts.day}`, hour:Number(parts.hour)};
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).formatToParts(new Date()).map(p => [p.type,p.value]));
+    return {date: `${parts.year}-${parts.month}-${parts.day}`, hour:Number(parts.hour), minute:Number(parts.minute)};
   }
   function checklistAllowed(name, date) {
     if (!TIMED_CHECKLISTS.has(name) || canAccessGerencial()) return true;
     const clock = checklistClock();
-    return clock.hour >= 6 && clock.hour < 10 && (!date || date === clock.date);
+    const minutes = clock.hour * 60 + clock.minute;
+    const evening = name === "fechamento_casa";
+    return (!date || date === clock.date) && (evening ? minutes >= 1320 && minutes < 1340 : minutes >= 360 && minutes < 600);
   }
   let timedOpenName = null, timedOpenDate = null;
   function updateChecklistTime() {
     const allowed = checklistAllowed("producao");
     const note = document.getElementById("checklistTimeNote");
-    if (note) note.textContent = canAccessGerencial() ? "Prazo: 06h às 10h (Brasília). Sua conta possui acesso sem restrição." : allowed ? "Disponível até 10h de hoje (horário de Brasília)." : "Bloqueado. Próxima liberação: " + (checklistClock().hour < 6 ? "hoje" : "amanhã") + " às 06h (Brasília).";
+    if (note) note.textContent = "Horário de Brasília: demais checklists 06h–10h; fechamento da casa 22h–22h20. " + (canAccessGerencial() ? "Sua conta possui acesso sem restrição." : "Manhã: " + (allowed ? "liberada" : "bloqueada") + ". Fechamento: " + (checklistAllowed("fechamento_casa") ? "liberado" : "bloqueado") + ".");
     document.querySelectorAll("#checklistGroups .module").forEach(b => { b.disabled = !checklistAllowed(b.dataset.check); });
     if (timedOpenName && !document.getElementById("checklistOpenView").hidden && !checklistAllowed(timedOpenName, timedOpenDate)) closeChecklist();
   }
@@ -9969,3 +9977,4 @@ function quoteGeneratePdf() {
 
 </body>
 </html>
+
