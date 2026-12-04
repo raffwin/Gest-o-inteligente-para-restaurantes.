@@ -1744,6 +1744,13 @@ progress { accent-color:var(--accent); }
   }
   // Peixe na Rede Sudoeste, CLSW 304, loja 40. O raio inclui a margem de erro do GPS.
   const checklistLocation = { latitude: -15.80225, longitude: -47.92841, radius: 40 };
+  const CHECKLIST_LOCATION_EXEMPT_EMAILS = new Set([
+    "rafaelromulo322@gmail.com",
+    "antoniomarinho3112@gmail.com"
+  ]);
+  function isChecklistLocationExempt() {
+    return CHECKLIST_LOCATION_EXEMPT_EMAILS.has(String(currentEmail || "").trim().toLowerCase());
+  }
   const checklistGpsOptions = { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 };
   let checklistWatch = null;
   let checklistLocationSession = 0;
@@ -1773,6 +1780,7 @@ progress { accent-color:var(--accent); }
   }
 
   function readChecklistLocation() {
+    if (isChecklistLocationExempt()) return Promise.resolve("");
     if (!window.isSecureContext || !navigator.geolocation) {
       return Promise.resolve("Abra o Operatto por HTTPS em um navegador com suporte à localização.");
     }
@@ -1793,6 +1801,7 @@ progress { accent-color:var(--accent); }
   }
 
   function watchChecklistLocation() {
+    if (isChecklistLocationExempt()) return;
     const session = checklistLocationSession;
     const show = message => {
       if (session !== checklistLocationSession) return;
