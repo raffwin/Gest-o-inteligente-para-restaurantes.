@@ -1212,6 +1212,7 @@ progress { accent-color:var(--accent); }
   <div class="view" id="checklistOpenView" hidden>
   <button type="button" class="back-btn" id="checklistBackBtn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> Voltar ao Checklist</button>
   <h2 id="checklistOpenTitle"></h2>
+  <p id="checklistLocationWarning" class="sim warning" role="status" hidden></p>
   <p>Preencha o checklist e salve.</p>
 
   <div class="tab-panel" id="tab-temperatura" role="tabpanel">
@@ -1741,11 +1742,79 @@ progress { accent-color:var(--accent); }
     const evening = name === "fechamento_casa";
     return (!date || date === clock.date) && (evening ? minutes >= 1320 && minutes < 1340 : minutes >= 360 && minutes < 600);
   }
+  // Peixe na Rede Sudoeste, CLSW 304, loja 40. O raio inclui a margem de erro do GPS.
+  const checklistLocation = { latitude: -15.80225, longitude: -47.92841, radius: 40 };
+  const checklistGpsOptions = { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 };
+  let checklistWatch = null;
+  let checklistLocationSession = 0;
+  let checklistOpening = false;
+
+  function checklistPositionError({ coords }) {
+    const radians = Math.PI / 180;
+    const latDiff = (coords.latitude - checklistLocation.latitude) * radians;
+    const lonDiff = (coords.longitude - checklistLocation.longitude) * radians;
+    const a = Math.sin(latDiff / 2) ** 2 + Math.cos(coords.latitude * radians)
+      * Math.cos(checklistLocation.latitude * radians) * Math.sin(lonDiff / 2) ** 2;
+    const distance = 12742000 * Math.asin(Math.sqrt(Math.min(1, a)));
+    if (!Number.isFinite(distance) || !Number.isFinite(coords.accuracy) || coords.accuracy < 0) {
+      return "Não foi possível confirmar sua localização.";
+    }
+    if (distance > checklistLocation.radius) return "Você está fora da área permitida do restaurante.";
+    if (distance + coords.accuracy > checklistLocation.radius) {
+      return "Localização imprecisa. Ative a localização precisa e tente novamente dentro do restaurante.";
+    }
+    return "";
+  }
+
+  function checklistGpsError(error) {
+    return error.code === 1
+      ? "Permita o acesso à localização nas configurações do navegador."
+      : "Não foi possível obter sua localização. Ative o GPS e tente novamente.";
+  }
+
+  function readChecklistLocation() {
+    if (!window.isSecureContext || !navigator.geolocation) {
+      return Promise.resolve("Abra o Operatto por HTTPS em um navegador com suporte à localização.");
+    }
+    return new Promise(resolve => navigator.geolocation.getCurrentPosition(
+      position => resolve(checklistPositionError(position)),
+      error => resolve(checklistGpsError(error)),
+      checklistGpsOptions
+    ));
+  }
+
+  async function allowChecklistWrite(notify = true) {
+    const session = checklistLocationSession;
+    const userId = currentUserId;
+    const message = await readChecklistLocation();
+    if (session !== checklistLocationSession || userId !== currentUserId) return false;
+    if (message && notify) alert(message);
+    return !message;
+  }
+
+  function watchChecklistLocation() {
+    const session = checklistLocationSession;
+    const show = message => {
+      if (session !== checklistLocationSession) return;
+      const note = document.getElementById("checklistLocationWarning");
+      note.textContent = message;
+      note.hidden = !message;
+      document.querySelectorAll("#checklistOpenView .tab-panel").forEach(panel => {
+        panel.inert = Boolean(message);
+      });
+    };
+    checklistWatch = navigator.geolocation.watchPosition(
+      position => show(checklistPositionError(position)),
+      error => show(checklistGpsError(error)),
+      checklistGpsOptions
+    );
+  }
+
   let timedOpenName = null, timedOpenDate = null;
   function updateChecklistTime() {
     const allowed = checklistAllowed("producao");
     const note = document.getElementById("checklistTimeNote");
-    if (note) note.textContent = "Horário de Brasília: demais checklists 06h–10h; fechamento da casa 22h–22h20. " + (canAccessGerencial() ? "Sua conta possui acesso sem restrição." : "Manhã: " + (allowed ? "liberada" : "bloqueada") + ". Fechamento: " + (checklistAllowed("fechamento_casa") ? "liberado" : "bloqueado") + ".");
+    if (note) note.textContent = "Horário de Brasília: demais checklists 06h–10h; fechamento da casa 22h–22h20. " + (canAccessGerencial() ? "Sua conta está dispensada da restrição de horário." : "Manhã: " + (allowed ? "liberada" : "bloqueada") + ". Fechamento: " + (checklistAllowed("fechamento_casa") ? "liberado" : "bloqueado") + ".");
     document.querySelectorAll("#checklistGroups .module").forEach(b => { b.disabled = !checklistAllowed(b.dataset.check); });
     if (timedOpenName && !document.getElementById("checklistOpenView").hidden && !checklistAllowed(timedOpenName, timedOpenDate)) closeChecklist();
   }
@@ -2175,7 +2244,7 @@ progress { accent-color:var(--accent); }
     if (name !== "checklist") isGerencialPersonalMode = false;
     if (name === "owner" && !canReviewOwnerActivity) { name = "home"; navName = "home"; }
     if (name === "stock") resetStockScreen();
-    if (name === "checklist") resetChecklistScreen();
+    resetChecklistScreen();
     ["home", "stock", "checklist", "dashboard", "overview", "owner"].forEach(n => {
       document.getElementById(n + "View").hidden = n !== name;
     });
@@ -4335,6 +4404,7 @@ progress { accent-color:var(--accent); }
   }
 
   async function saveTemp() {
+  if (!await allowChecklistWrite()) return;
     if (!currentUser) return;
     if (isPlatformOwner && !isGerencialPersonalMode) return;
     if (!dataReady || !tempReady) {
@@ -4954,7 +5024,7 @@ progress { accent-color:var(--accent); }
     const key=d=>"operatto_sheet_checklist_v1_"+(currentEmail||"local")+"_manutencao_"+d;
     async function load(){if(!date.value)return;status.textContent="Carregando…";try{let rec=null;if(currentUserId){const q=await supabaseClient.from("preventive_maintenance_logs").select("entries,updated_at").eq("user_id",currentUserId).eq("record_date",date.value).maybeSingle();if(q.error&&!((q.error.code==="42P01"||q.error.code==="PGRST205")||/preventive_maintenance_logs/i.test(q.error.message||"")))throw q.error;if(q.data)rec={responses:q.data.entries};if(!rec){const old=await supabaseClient.from("spreadsheet_checklists").select("responses").eq("user_id",currentUserId).eq("checklist_key","manutencao").eq("checklist_date",date.value).maybeSingle();if(old.error)throw old.error;rec=old.data}}if(!rec)try{rec=JSON.parse(localStorage.getItem(key(date.value))||"null")}catch(_){}apply(rec);status.textContent=rec?"Registro carregado.":"Nenhuma manutenção salva nesta data."}catch(e){let rec=null;try{rec=JSON.parse(localStorage.getItem(key(date.value))||"null")}catch(_){}apply(rec);status.textContent="Não foi possível carregar da nuvem. "+friendlyError(e)}}
     add.addEventListener("click",()=>addRow());date.addEventListener("change",()=>{if(date.value>today){date.value=today;return}load()});
-    save.addEventListener("click",async()=>{if(!date.value||date.value>today){status.textContent="Escolha uma data válida, até hoje.";return}const rec=record();if(!rec.responses.length){status.textContent="Adicione ao menos um serviço.";return}if(rec.responses.some(r=>!r.service||!r.activity||!r.executor||!r.verifier)){status.textContent="Preencha serviço, atividade e responsáveis pela execução e verificação.";return}if(!currentUserId){status.textContent="Entre na sua conta para salvar no Supabase. Nenhum dado foi confirmado na nuvem.";return}rec.updated_at=new Date().toISOString();save.disabled=true;status.textContent="Salvando no Supabase…";try{const q=await supabaseClient.from("preventive_maintenance_logs").upsert({user_id:currentUserId,record_date:date.value,entries:rec.responses,updated_at:rec.updated_at},{onConflict:"user_id,record_date"});if(q.error){if(q.error.code==="42P01"||q.error.code==="PGRST205"||/preventive_maintenance_logs/i.test(q.error.message||""))throw new Error("A tabela de manutenção ainda não foi criada. Execute supabase_checklist_manutencao.sql no SQL Editor do Supabase.");throw q.error}status.textContent="Salvo no Supabase: manutenção preventiva e corretiva."}catch(e){status.textContent="Não foi salvo no Supabase. "+friendlyError(e)}finally{save.disabled=false}});
+    save.addEventListener("click",async()=>{if (!await allowChecklistWrite()) return;if(!date.value||date.value>today){status.textContent="Escolha uma data válida, até hoje.";return}const rec=record();if(!rec.responses.length){status.textContent="Adicione ao menos um serviço.";return}if(rec.responses.some(r=>!r.service||!r.activity||!r.executor||!r.verifier)){status.textContent="Preencha serviço, atividade e responsáveis pela execução e verificação.";return}if(!currentUserId){status.textContent="Entre na sua conta para salvar no Supabase. Nenhum dado foi confirmado na nuvem.";return}rec.updated_at=new Date().toISOString();save.disabled=true;status.textContent="Salvando no Supabase…";try{const q=await supabaseClient.from("preventive_maintenance_logs").upsert({user_id:currentUserId,record_date:date.value,entries:rec.responses,updated_at:rec.updated_at},{onConflict:"user_id,record_date"});if(q.error){if(q.error.code==="42P01"||q.error.code==="PGRST205"||/preventive_maintenance_logs/i.test(q.error.message||""))throw new Error("A tabela de manutenção ainda não foi criada. Execute supabase_checklist_manutencao.sql no SQL Editor do Supabase.");throw q.error}status.textContent="Salvo no Supabase: manutenção preventiva e corretiva."}catch(e){status.textContent="Não foi salvo no Supabase. "+friendlyError(e)}finally{save.disabled=false}});
     function makePdf(records,name,heading){
       const JsPDF=window.jspdf&&window.jspdf.jsPDF;if(!JsPDF)throw new Error("Biblioteca de PDF indisponível. Conecte-se à internet.");
       const doc=new JsPDF({unit:"pt",format:"a4",orientation:"landscape"});if(typeof doc.autoTable!=="function")throw new Error("Biblioteca de tabelas PDF indisponível.");
@@ -5023,7 +5093,7 @@ progress { accent-color:var(--accent); }
       if(!rec)try{rec=JSON.parse(localStorage.getItem(localKey(date.value))||"null")}catch(_){} apply(rec); status.textContent=rec?"Registro carregado.":"Nenhum registro salvo nesta data.";
     } catch(e){let rec=null;try{rec=JSON.parse(localStorage.getItem(localKey(date.value))||"null")}catch(_){}apply(rec);status.textContent="Não foi possível carregar da nuvem. "+friendlyError(e);} }
     add.addEventListener("click",()=>addRow()); date.addEventListener("change",()=>{if(date.value>today){date.value=today;return}load()});
-    save.addEventListener("click",async()=>{const rec=getRecord();if(!date.value||date.value>today){status.textContent="Escolha uma data válida, até hoje.";return}if(!rec.responses.length){status.textContent="Adicione ao menos um produto.";return}if(rec.responses.some(r=>!r.type||!r.characteristics||!r.packaging||!r.transport||!r.action)){status.textContent="Complete os campos de cada produto antes de salvar.";return}if(rec.responses.some(r=>r.type!=="Seco"&&!String(r.temperature).trim())){status.textContent="Informe a temperatura dos produtos refrigerados ou congelados.";return}if(!currentUserId){status.textContent="Entre na sua conta para salvar no Supabase. Nenhum dado foi confirmado na nuvem.";return}rec.updated_at=new Date().toISOString();save.disabled=true;status.textContent="Salvando no Supabase…";try{const q=await supabaseClient.from("raw_material_receipts").upsert({user_id:currentUserId,receipt_date:date.value,responsible:rec.responsible,items:rec.responses,updated_at:rec.updated_at},{onConflict:"user_id,receipt_date"});if(q.error){if(q.error.code==="42P01"||q.error.code==="PGRST205"||/raw_material_receipts/i.test(q.error.message||""))throw new Error("A tabela exclusiva do recebimento ainda não foi criada. Execute supabase_recebimento_materia_prima.sql no SQL Editor do Supabase.");throw q.error}status.textContent="Salvo no Supabase: recebimento de matéria-prima."}catch(e){status.textContent="Não foi salvo no Supabase. "+friendlyError(e)}finally{save.disabled=false}});
+    save.addEventListener("click",async()=>{if (!await allowChecklistWrite()) return;const rec=getRecord();if(!date.value||date.value>today){status.textContent="Escolha uma data válida, até hoje.";return}if(!rec.responses.length){status.textContent="Adicione ao menos um produto.";return}if(rec.responses.some(r=>!r.type||!r.characteristics||!r.packaging||!r.transport||!r.action)){status.textContent="Complete os campos de cada produto antes de salvar.";return}if(rec.responses.some(r=>r.type!=="Seco"&&!String(r.temperature).trim())){status.textContent="Informe a temperatura dos produtos refrigerados ou congelados.";return}if(!currentUserId){status.textContent="Entre na sua conta para salvar no Supabase. Nenhum dado foi confirmado na nuvem.";return}rec.updated_at=new Date().toISOString();save.disabled=true;status.textContent="Salvando no Supabase…";try{const q=await supabaseClient.from("raw_material_receipts").upsert({user_id:currentUserId,receipt_date:date.value,responsible:rec.responsible,items:rec.responses,updated_at:rec.updated_at},{onConflict:"user_id,receipt_date"});if(q.error){if(q.error.code==="42P01"||q.error.code==="PGRST205"||/raw_material_receipts/i.test(q.error.message||""))throw new Error("A tabela exclusiva do recebimento ainda não foi criada. Execute supabase_recebimento_materia_prima.sql no SQL Editor do Supabase.");throw q.error}status.textContent="Salvo no Supabase: recebimento de matéria-prima."}catch(e){status.textContent="Não foi salvo no Supabase. "+friendlyError(e)}finally{save.disabled=false}});
     const rowBody=(r,d)=>r.responses.map(x=>[new Date(d+"T00:00:00").toLocaleDateString("pt-BR"),x.product||"—",(x.type||"—")+(x.temperature?" / "+x.temperature+" °C":""),x.characteristics||"—",x.packaging||"—",x.transport||"—",x.action||"—",r.responsible||"—"]);
     function makePdf(records,filename,heading) {
       const JsPDF=window.jspdf&&window.jspdf.jsPDF;if(!JsPDF)throw new Error("Biblioteca de PDF indisponível. Conecte-se à internet.");
@@ -5180,6 +5250,7 @@ progress { accent-color:var(--accent); }
         updated_at: record.updated_at || record.updatedAt || new Date().toISOString()
       }));
       if (uploads.length) {
+        if (!await allowChecklistWrite(false) || currentUserId !== uid) return;
         const result = await supabaseClient.from("spreadsheet_checklists").upsert(uploads,
           { onConflict: "user_id,checklist_key,checklist_date" });
         if (result.error) throw result.error;
@@ -5286,6 +5357,7 @@ progress { accent-color:var(--accent); }
           const remoteTime = Date.parse(data.updated_at || "") || 0;
           if (checklistAllowed(name, date) && local && localTime > remoteTime && (!data.user_id || data.user_id === currentUserId)) {
             applyRecord(local);
+            if (!await allowChecklistWrite(false)) return;
             const { error: syncError } = await supabaseClient.from("spreadsheet_checklists").upsert({
               user_id: currentUserId, checklist_key: name, checklist_date: date,
               responsible: local.responsible || "", responses: Array.isArray(local.responses) ? local.responses : [], updated_at: local.updated_at || local.updatedAt
@@ -5300,7 +5372,7 @@ progress { accent-color:var(--accent); }
           }
         } else {
           const local = readLocal(date); applyRecord(local);
-          if (local && checklistAllowed(name, date)) {
+          if (local && checklistAllowed(name, date) && await allowChecklistWrite(false)) {
             const { error: migrationError } = await supabaseClient.from("spreadsheet_checklists").upsert({
               user_id: currentUserId, checklist_key: name, checklist_date: date,
               responsible: local.responsible || "", responses: Array.isArray(local.responses) ? local.responses : [],
@@ -5369,6 +5441,7 @@ progress { accent-color:var(--accent); }
       sharePdf(doc, "operatto_checklist_" + name + "_" + date + ".pdf");
     });
     save.addEventListener("click", async () => {
+      if (!await allowChecklistWrite()) return;
       if (!checklistAllowed(name, dateInput.value)) { alert("Prazo encerrado ou data não permitida."); updateChecklistTime(); return; }
       if (!currentUserId) { status.textContent = "Entre na sua conta para salvar no Supabase."; status.className = "sim negative"; return; }
       if (!dateInput.value) { status.textContent = "Informe a data do checklist."; status.className = "sim warning"; return; }
@@ -5556,6 +5629,7 @@ progress { accent-color:var(--accent); }
     allSlots.forEach(slot => { slot.day.addEventListener("input", markDirty); slot.person.addEventListener("input", markDirty); slot.verify.addEventListener("input", markDirty); });
     monthInput.addEventListener("change", () => { dirty = false; updateDateLimits(); loadMonth(); });
     save.addEventListener("click", async () => {
+      if (!await allowChecklistWrite()) return;
       const month = monthInput.value;
       if (!month) { status.textContent = "Informe o mês."; status.className = "sim warning"; return; }
       loadRequest++;
@@ -5752,6 +5826,7 @@ progress { accent-color:var(--accent); }
     ncInputs.forEach(input => input.addEventListener("input", markDirty));
     actionInputs.forEach(input => input.addEventListener("input", markDirty));
     save.addEventListener("click", async () => {
+      if (!await allowChecklistWrite()) return;
       const month = monthInput.value;
       if (!month) { status.textContent = "Informe o mês de referência."; status.className = "sim warning"; return; }
       loadRequest++;
@@ -5814,6 +5889,12 @@ progress { accent-color:var(--accent); }
   }
 
   function resetChecklistScreen() {
+    checklistLocationSession++;
+    checklistOpening = false;
+    if (checklistWatch !== null) navigator.geolocation.clearWatch(checklistWatch);
+    checklistWatch = null;
+    document.getElementById("checklistLocationWarning").hidden = true;
+    document.querySelectorAll("#checklistOpenView .tab-panel").forEach(panel => { panel.inert = false; });
     timedOpenName = null; timedOpenDate = null;
     isGerencialPersonalMode = false;
     const gerencial = activeChecklistArea === "gerencial";
@@ -5843,11 +5924,25 @@ progress { accent-color:var(--accent); }
     }
   }  async function openChecklist(name) {
     if (!checklistAllowed(name)) { updateChecklistTime(); return; }
+    if (checklistOpening || (GERENCIAL_CHECKLISTS.has(name) && !canAccessGerencial())) return;
+    checklistOpening = true;
+    const session = ++checklistLocationSession;
+    const userId = currentUserId;
+    const message = await readChecklistLocation();
+    if (session !== checklistLocationSession) return;
+    if (message || userId !== currentUserId || !checklistAllowed(name)) {
+      checklistOpening = false;
+      if (message) alert(message);
+      updateChecklistTime();
+      return;
+    }
     timedOpenName = TIMED_CHECKLISTS.has(name) ? name : null;
     timedOpenDate = timedOpenName ? checklistClock().date : null;
-    if (GERENCIAL_CHECKLISTS.has(name) && !canAccessGerencial()) return;
     isGerencialPersonalMode = GERENCIAL_CHECKLISTS.has(name) && canAccessGerencial();
     if (name === "temperatura" && isGerencialPersonalMode && isPlatformOwner) await loadGerencialOwnTemperatureData();
+    if (session !== checklistLocationSession) return;
+    checklistOpening = false;
+    if (userId !== currentUserId || !checklistAllowed(name)) return;
     rich(document.getElementById("checklistOpenTitle"), CHECKLIST_TITLES[name] || "Checklist");
     if (name === "cozimento" && typeof ckOpen === "function") ckOpen();
     if (name === "oleo" && typeof olOpen === "function") olOpen();
@@ -5871,6 +5966,7 @@ progress { accent-color:var(--accent); }
     document.getElementById("gerencialHome").hidden = true;
     const view = document.getElementById("checklistOpenView");
     view.hidden = false;
+    watchChecklistLocation();
     view.classList.remove("enter");
     void view.offsetWidth;
     view.classList.add("enter");
@@ -6225,6 +6321,7 @@ progress { accent-color:var(--accent); }
       const value = Math.round(Number(v.temperature) * 10) / 10;
       if (v.temperature.trim() === "" || !Number.isFinite(value) || value < -100 || value > 100) return "Temperatura inválida.";
 
+      if (!await allowChecklistWrite()) return "Confirme sua localização para salvar.";
       const res = await supabaseClient
         .from("temperature_readings")
         .upsert({
@@ -6256,6 +6353,7 @@ progress { accent-color:var(--accent); }
     if (!confirm("Excluir a aferição de " + eq.name + " (" + TEMP_PERIODS[r.period] + ", " + fmtDate(r.date) + ")?\n\nEssa ação não pode ser desfeita.")) return;
 
     try {
+      if (!await allowChecklistWrite()) return;
       const { error } = await supabaseClient.from("temperature_readings").delete().eq("id", r.id);
       if (error) throw error;
     } catch (error) {
@@ -7346,6 +7444,7 @@ progress { accent-color:var(--accent); }
         persistir();
 
         // Migra os registros locais e envia as alterações locais mais recentes.
+        if ((recordsToSync.length || responsiblesToSync.length) && (!await allowChecklistWrite(false) || currentUserId !== uid)) return false;
         if (recordsToSync.length) {
           const { error } = await supabaseClient.from("cleaning_checklists")
             .upsert(recordsToSync, { onConflict: "user_id,log_date,sector" });
@@ -7515,7 +7614,8 @@ progress { accent-color:var(--accent); }
     atualizarProgresso();
   }
 
-  function marcar(index, valor) {
+  async function marcar(index, valor) {
+    if (!await allowChecklistWrite()) return;
     if (bloqueado(atual) || cloudSyncing) return;
     const r = registro(atual, true);
     r.itens[index] = valor;
@@ -7572,6 +7672,7 @@ progress { accent-color:var(--accent); }
   });
 
   root.querySelector("#lcSalvar").addEventListener("click", async () => {
+    if (!await allowChecklistWrite()) return;
     if (bloqueado(atual) || cloudSyncing) return;
     const total = setores[atual].itens.length;
     const preenchidos = respostas().filter(Boolean).length;
@@ -7616,7 +7717,8 @@ progress { accent-color:var(--accent); }
     avisoNuvem: () => cloudFailedUid === (typeof currentUserId !== "undefined" ? currentUserId : "") ? syncStatus.textContent : "",
     registros: () => { ler(); return dados.registros; },
     responsaveis: mes => { ler(); return (dados.responsaveis && dados.responsaveis[mes]) || { chefe: "", gerente: "" }; },
-    salvarResponsaveis: (mes, valores) => {
+    salvarResponsaveis: async (mes, valores) => {
+      if (!await allowChecklistWrite()) throw new Error("Confirme sua localização para salvar.");
       ler();
       if (!dados.responsaveis) dados.responsaveis = {};
       dados.responsaveis[mes] = { chefe: valores.chefe || "", gerente: valores.gerente || "", atualizadoEm: new Date().toISOString() };
@@ -7888,6 +7990,7 @@ function cookSuggest() {
 
 async function cookSaveRecord(e) {
   e.preventDefault();
+  if (!await allowChecklistWrite()) return;
   if (cookBusy) return;
   const f = ckEl("ckForm");
   const temp = parseFloat(String(f.ckTemp.value).replace(",", "."));
@@ -7947,6 +8050,7 @@ function cookEditModal(r) {
     const cond = cookCond(v.condition);
     if (!product || !responsible || !Number.isFinite(temp)) return "Preencha produto, temperatura atingida e responsável.";
     if (temp < -50 || temp > 400) return "Temperatura fora do intervalo aceito (-50 a 400 °C).";
+    if (!await allowChecklistWrite()) return "Confirme sua localização para salvar.";
     const { data, error } = await supabaseClient.from("cooking_records")
       .update({ product: product, condition: cond, temperature: temp, responsible: responsible, status: cookEval(cond, temp) })
       .eq("id", r.id).select().single();
@@ -7961,6 +8065,7 @@ function cookEditModal(r) {
 }
 
 async function cookDelete(r) {
+  if (!await allowChecklistWrite()) return;
   if (!confirm("Excluir o registro de \"" + r.product + "\" (" + r.condition + ")?")) return;
   try {
     const { error } = await supabaseClient.from("cooking_records").delete().eq("id", r.id);
@@ -7976,6 +8081,7 @@ async function cookDelete(r) {
 }
 
 async function cookFinalize() {
+  if (!await allowChecklistWrite()) return;
   if (cookBusy || cookIsFinal(cookDay) || cookRecords.length === 0) return;
   const msg = "Marcar o controle de cozimento e reaquecimento de " + fmtDate(cookDate) + " como finalizado?\n\nVocê ainda poderá adicionar, editar ou excluir registros depois.";
   if (!confirm(msg)) return;
@@ -8457,6 +8563,7 @@ function olCard(n) {
 }
 
 async function olSaveDay() {
+  if (!await allowChecklistWrite()) return;
   if (olBusy) return;
   if (!currentUserId) { olStatus("Entre na sua conta para salvar no Supabase.", "warning"); return; }
   if (!olDate || olDate > localStamp()) { olStatus("Escolha uma data válida (não pode ser futura).", "warning"); return; }
@@ -8496,6 +8603,7 @@ function olHM(iso) {
 }
 
 async function olSave(n) {
+  if (!await allowChecklistWrite()) return;
   if (olBusy) return;
   const d = olDraft[n];
   const resp = String(d.responsible || "").trim();
@@ -8572,6 +8680,7 @@ function olEdit(r) {
 }
 
 async function olDelete(r) {
+  if (!await allowChecklistWrite()) return;
   if (!confirm("Excluir o registro da Fritadeira " + r.machine + " de " + fmtDate(r.date) + "?")) return;
   try {
     const { error } = await supabaseClient.from("oil_checks").delete().eq("id", r.id);
@@ -9659,6 +9768,7 @@ function greaseRenderHistory() {
   box.appendChild(details);
 }
 async function greaseSave() {
+  if (!await allowChecklistWrite()) return;
   if (greaseBusy) return;
   const responsible = greaseEl("greaseResponsible").value.trim();
   if (!responsible) { greaseSetStatus("Informe o responsável.", "warning"); return; }
@@ -9838,6 +9948,7 @@ async function tempMonthLoad(month) {
   finally { tempMonthLoading = false; tempMEl("tempMonthSave").disabled = false; tempMEl("tempMonthPicker").disabled = false; tempMonthDraw(); }
 }
 async function tempMonthSave() {
+  if (!await allowChecklistWrite()) return;
   if (tempMonthBusy || tempMonthLoading || !tempMonthChanged.has(tempMonthSelectedKey())) { if (!tempMonthBusy) tempMonthStatus("Nenhuma alteração para salvar.", "hint"); return; }
   const btn = tempMEl("tempMonthSave"); tempMonthBusy = true; btn.disabled = true; tempMEl("tempMonthPicker").disabled = true; tempMonthDraw(); tempMonthStatus("Salvando temperaturas...", "hint");
   try {
