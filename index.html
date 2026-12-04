@@ -2,6 +2,9 @@
 
 
 
+
+
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -726,6 +729,12 @@ progress { accent-color:var(--accent); }
 .enter { animation-duration:.22s; animation-timing-function:var(--op-motion); }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; } }
 </style>
+<style>
+#sheetStockView {--q-bg:#111a20;--q-card:#1c272e;--q-border:#46565e;--q-green:#8bc5a1;padding-bottom:110px;color:#edf2f4}
+#sheetStockView .sauce-head{display:block} #sheetStockView .sauce-date{width:100%;margin:14px 0} #sheetStockDate{width:100%}
+.q-summary,.q-card{background:var(--q-card);border:1px solid var(--q-border);border-radius:14px;padding:16px;display:flex;align-items:center;gap:16px;margin:10px 0}
+.q-ring{width:76px;height:76px;flex:none;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--q-green) var(--pct,0%),#43515a 0);position:relative}.q-ring:before{content:'';position:absolute;inset:8px;border-radius:50%;background:var(--q-card)}.q-ring strong{z-index:1}.q-stat{border-left:1px solid var(--q-border);padding-left:16px}.q-stat strong{display:block;font-size:22px}.q-summary-text{flex:1}.q-filters{display:flex;overflow-x:auto;gap:8px;padding:8px 0}.q-filters button,.q-nav button{background:#202c33;border:1px solid var(--q-border);color:#edf2f4;border-radius:12px;padding:12px;white-space:nowrap;width:auto}.q-filters button.active{background:#315344;border-color:var(--q-green)}.q-search{width:100%;margin:8px 0}.q-card{scroll-margin:100px;align-items:center}.q-card.active{border-color:var(--q-green)}.q-product{display:flex;align-items:center;gap:12px;flex:1;min-width:0}.q-product svg{width:42px;height:42px;padding:8px;background:#111a20;border-radius:10px;flex:none;stroke:#dce9e3;fill:none;stroke-width:1.5}.q-product small{display:block;color:#b5c4cb;margin-top:5px}.q-fields{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:8px;flex:2;min-width:0}.q-fields label{font-size:12px;text-align:center;min-width:0}.q-fields input{width:100%;min-width:0;text-align:center;margin:5px 0 0;background:#182229;border:1px solid var(--q-border);color:#fff;border-radius:8px;padding:10px 3px}.q-fields input:focus{border-color:var(--q-green);outline:1px solid var(--q-green)}.q-nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:#111a20;border-top:1px solid var(--q-border);padding:12px max(12px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;gap:12px}.q-nav .q-next{background:#39664e;border-color:var(--q-green);flex:0 1 300px}.q-nav button:disabled{opacity:.4}.q-card.q-flash{animation:qSlide .25s ease-out}@keyframes qSlide{from{transform:translateX(12px);opacity:.65}to{transform:translateX(0);opacity:1}}@media(max-width:600px){.q-card{flex-direction:column;align-items:stretch;gap:10px;padding:12px}.q-summary{gap:8px;padding:10px;flex-wrap:wrap}.q-ring{width:56px;height:56px}.q-stat{padding-left:8px;font-size:11px}.q-stat strong{font-size:18px}.q-nav{gap:6px}.q-nav button{padding:10px}.q-fields{flex:auto}}@media(prefers-reduced-motion:reduce){.q-card.q-flash{animation:none}}
+</style>
 </head>
 
 <body>
@@ -980,7 +989,7 @@ progress { accent-color:var(--accent); }
 
   <div id="sheetStockView" hidden>
     <div class="sauce-head">
-      <div><h2 class="section-heading">Cotação</h2><div class="hint">Preencha estoque e pedido em uma única tabela, organizada conforme a planilha enviada.</div></div>
+      <div><h2 class="section-heading">Cotação</h2><div class="hint">Contagem de estoque e sugestão de pedido</div></div>
       <div class="sauce-date"><label for="sheetStockDate">Data da contagem</label><input id="sheetStockDate" type="date"></div>
     </div>
     <div id="sheetStockGroups" class="modules"></div>
@@ -9476,41 +9485,7 @@ async function sheetStockOpen() {
     sheetStockValues = localDraft.values; sheetStockDirty = true;
     localDraftRestored = true;
   }
-  box.replaceChildren();
-  const title = document.createElement("h3"); title.className = "section-heading"; title.textContent = "Cotação geral"; box.appendChild(title);
-  Object.keys(SHEET_STOCK).forEach(category => {
-    const section = document.createElement("section"); section.className = "section";
-    const heading = document.createElement("h2"); heading.textContent = category; section.appendChild(heading);
-    const wrap = document.createElement("div"); wrap.className = "sauce-table-wrap";
-    const table = document.createElement("table"); table.className = "sauce-table";
-    const suppliers = SHEET_SUPPLIERS[category] || [];
-    const fields = [{ key: "stock", label: "ESTOQUE" }, { key: "order", label: "PEDIR" }].concat(suppliers.map((label, i) => ({ key: "supplier_" + i, label })));
-    const thead = document.createElement("thead"), header = document.createElement("tr");
-    ["PRODUTOS"].concat(fields.map(f => f.label)).forEach(label => { const th = document.createElement("th"); th.textContent = label; th.style.textAlign = label === "PRODUTOS" ? "left" : "center"; header.appendChild(th); });
-    thead.appendChild(header); table.appendChild(thead);
-    const body = document.createElement("tbody");
-    SHEET_STOCK[category].forEach((product, sourceIndex) => {
-      const tr = document.createElement("tr"), name = document.createElement("td"); name.textContent = product; tr.appendChild(name);
-      fields.forEach(field => {
-        const key = field.key;
-        const cell = document.createElement("td"), input = document.createElement("input");
-        input.type = "text"; input.inputMode = "decimal"; input.autocomplete = "off";
-        input.style.margin = "0"; input.style.textAlign = "center"; input.style.minWidth = "72px";
-        const valueKey = String(sourceIndex);
-        const saved = (sheetStockValues[category] || {})[valueKey] || {};
-        input.value = saved[key] == null ? "" : saved[key];
-        input.setAttribute("aria-label", field.label + " de " + product);
-        input.addEventListener("input", () => {
-          if (!sheetStockValues[category][valueKey]) sheetStockValues[category][valueKey] = { product, source_index: sourceIndex, stock: null, order: null };
-          sheetStockValues[category][valueKey][key] = input.value.trim() === "" ? null : input.value.trim();
-          sheetStockDirty = true; sheetStockSaveDraft(document.getElementById("sheetStockDate").value); sheetStockStatus("Há alterações sem salvar.", "warning");
-        });
-        cell.appendChild(input); tr.appendChild(cell);
-      });
-      body.appendChild(tr);
-    });
-    table.appendChild(body); wrap.appendChild(table); section.appendChild(wrap); box.appendChild(section);
-  });
+  quoteCardsRender(box);
   sheetStockStatus(localDraftRestored ? "Rascunho recuperado neste aparelho. Salve para sincronizar com a nuvem." : "", localDraftRestored ? "warning" : "");
 }
 function sheetStockParseCount(value, product, field) {
@@ -10035,6 +10010,21 @@ function quoteGeneratePdf() {
 }
 </script>
 
+<script>
+function quoteCardsRender(box){
+ const all=Object.entries(SHEET_STOCK).flatMap(([category,items])=>items.map((product,index)=>({category,product,index}))); let category='', query='', visible=[], pos=0, busy=false;
+ const make=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls||'';if(txt!=null)e.textContent=txt;return e};
+ box.replaceChildren(); const summary=make('div','q-summary'), ring=make('div','q-ring'), percent=make('strong'), info=make('div','q-summary-text'), progress=make('div'), total=make('div','q-stat'), done=make('div','q-stat'), doneNum=make('strong');ring.append(percent);info.append(make('strong','','Progresso da contagem'),progress);total.append(make('span','','Total de itens'),make('strong','',all.length));done.append(make('span','','Concluídos'),doneNum);summary.append(ring,info,total,done);box.append(summary);
+ const filters=make('div','q-filters'), search=make('input','q-search'), list=make('div','q-list'), nav=make('div','q-nav'), prev=make('button','','‹'), counter=make('span'), next=make('button','','›'), save=make('button','q-next','Salvar e avançar');search.placeholder='Buscar produto...';search.type='search';search.setAttribute('aria-label','Buscar produto');[prev,next,save].forEach(b=>b.type='button');prev.setAttribute('aria-label','Produto anterior');next.setAttribute('aria-label','Próximo produto');nav.append(prev,counter,next,save);box.append(filters,search,list,nav);
+ function update(){const n=all.filter(r=>{const v=sheetStockValues[r.category]?.[String(r.index)]?.stock;try{return sheetStockParseCount(v,r.product,'estoque')!==null}catch{return false}}).length;const pct=all.length?Math.round(n/all.length*100):0;percent.textContent=pct+'%';ring.style.setProperty('--pct',pct+'%');progress.textContent=n+' de '+all.length+' produtos';doneNum.textContent=n;}
+ function select(i,scroll=false){pos=Math.max(0,Math.min(i,visible.length-1));const cards=[...list.children];cards.forEach((c,j)=>c.classList.toggle('active',j===pos));counter.textContent=visible.length?(pos+1)+' de '+visible.length:'0 de 0';prev.disabled=busy||pos===0;next.disabled=busy||pos>=visible.length-1;save.disabled=busy||!visible.length;save.textContent=pos===visible.length-1?'Salvar contagem':'Salvar e avançar';if(scroll&&cards[pos]){cards[pos].classList.remove('q-flash');void cards[pos].offsetWidth;cards[pos].classList.add('q-flash');cards[pos].scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});cards[pos].querySelector('input')?.focus({preventScroll:true});}}
+ function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg>';desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[['stock','Estoque'],['order','Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
+ ['',...Object.keys(SHEET_STOCK)].forEach(c=>{const b=make('button',c?'':'active',c||'Todos');b.type='button';b.onclick=()=>{category=c;[...filters.children].forEach(x=>x.classList.toggle('active',x===b));render()};filters.append(b)});search.oninput=()=>{query=search.value.trim().toLocaleLowerCase('pt-BR');render()};prev.onclick=()=>select(pos-1,true);next.onclick=()=>select(pos+1,true);save.onclick=async()=>{if(busy)return;const r=visible[pos];if(!r)return;try{if(sheetStockParseCount(sheetStockValues[r.category]?.[String(r.index)]?.stock,r.product,'estoque')===null){sheetStockStatus('Informe o estoque, inclusive zero, antes de avançar.','warning');list.children[pos]?.querySelector('input')?.focus();return}}catch(e){sheetStockStatus(e.message,'negative');return}busy=true;select(pos);try{await sheetStockSave();if(!sheetStockDirty&&pos<visible.length-1)select(pos+1,true)}finally{busy=false;select(pos);update()}};render();
+}
+</script>
 </body>
 </html>
+
+
+
 
