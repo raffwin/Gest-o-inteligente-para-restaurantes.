@@ -1731,6 +1731,7 @@ progress { accent-color:var(--accent); }
   let isGerencialPersonalMode = false;
   function canAccessGerencial() { return GERENCIAL_ALLOWED_EMAILS.has(String(currentEmail || "").trim().toLowerCase()); }
   const TIMED_CHECKLISTS = new Set(["producao", "salao", "copa", "abertura", "fechamento_casa", "fechamento"]);
+  const EXTENDED_MORNING_CHECKLISTS = new Set(["producao", "copa", "salao"]);
   function checklistClock() {
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).formatToParts(new Date()).map(p => [p.type,p.value]));
     return {date: `${parts.year}-${parts.month}-${parts.day}`, hour:Number(parts.hour), minute:Number(parts.minute)};
@@ -1740,7 +1741,8 @@ progress { accent-color:var(--accent); }
     const clock = checklistClock();
     const minutes = clock.hour * 60 + clock.minute;
     const evening = name === "fechamento_casa";
-    return (!date || date === clock.date) && (evening ? minutes >= 1320 && minutes < 1340 : minutes >= 360 && minutes < 600);
+    const morningDeadline = EXTENDED_MORNING_CHECKLISTS.has(name) ? 11 * 60 + 20 : 10 * 60;
+    return (!date || date === clock.date) && (evening ? minutes >= 1320 && minutes < 1340 : minutes >= 360 && minutes < morningDeadline);
   }
   // Peixe na Rede Sudoeste, CLSW 304, loja 40. O raio inclui a margem de erro do GPS.
   const checklistLocation = { latitude: -15.80225, longitude: -47.92841, radius: 40 };
@@ -1821,9 +1823,8 @@ progress { accent-color:var(--accent); }
 
   let timedOpenName = null, timedOpenDate = null;
   function updateChecklistTime() {
-    const allowed = checklistAllowed("producao");
     const note = document.getElementById("checklistTimeNote");
-    if (note) note.textContent = "Horário de Brasília: demais checklists 06h–10h; fechamento da casa 22h–22h20. " + (canAccessGerencial() ? "Sua conta está dispensada da restrição de horário." : "Manhã: " + (allowed ? "liberada" : "bloqueada") + ". Fechamento: " + (checklistAllowed("fechamento_casa") ? "liberado" : "bloqueado") + ".");
+    if (note) note.textContent = "Horário de Brasília: produção da cozinha, copa e salão 06h–11h20. Abertura da casa 06h–10h. Fechamento da casa 22h–22h20. " + (canAccessGerencial() ? "Sua conta está dispensada da restrição de horário." : "");
     document.querySelectorAll("#checklistGroups .module").forEach(b => { b.disabled = !checklistAllowed(b.dataset.check); });
     if (timedOpenName && !document.getElementById("checklistOpenView").hidden && !checklistAllowed(timedOpenName, timedOpenDate)) closeChecklist();
   }
