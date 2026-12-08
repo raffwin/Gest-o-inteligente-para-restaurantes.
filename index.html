@@ -189,6 +189,74 @@
     .count-chart-rank-label { display: flex; justify-content: space-between; gap: 8px; }
     .count-chart-track { display: block; background: var(--bg); border-radius: 5px; height: 8px; overflow: hidden; }
     .count-chart-fill { display: block; height: 100%; border-radius: inherit; }
+    /* ----- Dashboard: gráficos interativos ----- */
+    .cc-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+    .cc-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--bg); }
+    .count-chart-card .cc-seg button, .cc-seg button { width: auto; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; }
+    .cc-seg button + button { border-left: 1px solid var(--border); }
+    .count-chart-card .cc-seg button:hover, .cc-seg button:hover { background: var(--hover); color: var(--text); }
+    .cc-seg button[aria-pressed="true"], .cc-seg button[aria-pressed="true"]:hover { background: var(--accent-soft); color: var(--accent-text); }
+    .count-chart-legend button:hover { background: var(--hover); }
+    .cc-stage { position: relative; }
+    .cc-svg { touch-action: pan-x pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+    .cc-band { fill: transparent; transition: fill .15s; }
+    .cc-group.cc-sel .cc-band { fill: #98c6fa16; stroke: #98c6fa66; stroke-dasharray: 3 3; }
+    .cc-group.cc-on .cc-band { fill: #98c6fa1f; }
+    .cc-group.cc-sel .cc-xlabel { font-weight: 800; fill: var(--accent-text); }
+    .cc-mark { transition: opacity .15s; }
+    .cc-dim .cc-group:not(.cc-on) .cc-mark { opacity: .32; }
+    .cc-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: ccGrow .5s cubic-bezier(.22,.8,.25,1) both; }
+    .cc-val { font-variant-numeric: tabular-nums; font-weight: 650; }
+    .cc-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ccDraw .7s ease-out forwards; }
+    .cc-point { transition: r .15s, opacity .15s; }
+    .cc-group.cc-on .cc-point, .cc-group.cc-sel .cc-point { r: 6; }
+    @keyframes ccGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+    @keyframes ccDraw { to { stroke-dashoffset: 0; } }
+    @media (prefers-reduced-motion: reduce) { .cc-bar, .cc-line { animation: none; stroke-dashoffset: 0; } }
+    .cc-tip { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; min-width: 160px; max-width: 250px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px;
+      background: #0E1316F2; color: var(--text); font-size: 12px; box-shadow: 0 10px 28px #0007; opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s; }
+    .cc-tip.show { opacity: 1; transform: none; }
+    .cc-tip b { display: block; margin-bottom: 6px; font: 750 12px Manrope, sans-serif; text-transform: capitalize; }
+    .cc-tip-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 2px 0; }
+    .cc-tip-row span { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+    .cc-tip-row strong { font-variant-numeric: tabular-nums; }
+    .cc-tip-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--accent-text); font-weight: 650; }
+    .cc-detail { display: grid; gap: 10px; margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+    .cc-detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .cc-detail-head strong { font: 750 14px Manrope, sans-serif; text-transform: capitalize; }
+    .cc-detail-head .hint { font-size: 12px; }
+    .cc-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .cc-nav button { width: auto; min-height: 36px; padding: 5px 10px; font-size: 12px; }
+    .cc-nav select { width: auto; margin: 0; min-height: 36px; }
+    .cc-metric { display: grid; grid-template-columns: minmax(110px, 1fr) auto auto; align-items: center; gap: 4px 12px; font-size: 13px; }
+    .cc-metric strong { font-size: 17px; font-variant-numeric: tabular-nums; text-align: right; }
+    .cc-metric .count-chart-track { grid-column: 1 / -1; height: 6px; }
+    .cc-metric-name { display: inline-flex; align-items: center; gap: 7px; color: var(--text); }
+    .cc-delta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 92px; text-align: right; }
+    .cc-delta.up { color: #74d4bd; }
+    .cc-delta.down { color: #f2a29d; }
+    .cc-insight { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+    .count-chart-fill { transition: width .45s cubic-bezier(.22,.8,.25,1); }
+    .cc-rank-section { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 13px; display: grid; gap: 8px; }
+    .cc-rank-title { font: 700 13px Manrope, sans-serif; margin: 0; }
+    .cc-rank-section .count-chart-subtitle { margin: 0; }
+    .cc-search { width: auto; flex: 1 1 140px; margin: 0; min-height: 36px; }
+    .cc-ranking { gap: 4px; }
+    .count-chart-card .cc-rank, .cc-rank, .count-chart-card .cc-hbar, .cc-hbar { display: grid; gap: 6px; width: 100%; padding: 8px 9px; border: 1px solid transparent; border-radius: 8px;
+      background: transparent; color: var(--text); font-size: 12px; font-weight: 500; text-align: left; }
+    .count-chart-card .cc-rank:hover, .count-chart-card .cc-hbar:hover, .cc-rank[aria-expanded="true"] { background: var(--hover); border-color: var(--border); }
+    .cc-rank-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+    .cc-rank-pos { display: inline-grid; place-items: center; min-width: 26px; height: 20px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 800; }
+    .cc-rank-more { color: var(--muted); font-size: 12px; }
+    .cc-groups { margin: 4px 0 14px; display: grid; gap: 10px; }
+    .cc-groups h3 { margin: 0; }
+    .cc-groups .count-chart-subtitle { margin: 0; }
+    .cc-static-legend { margin: 0; }
+    .cc-static-legend span { display: inline-flex; align-items: center; gap: 7px; }
+    .cc-hbars { display: grid; gap: 2px; }
+    .cc-hbar-track { display: flex; height: 10px; }
+    .cc-seg-fill { display: block; height: 100%; transition: width .45s cubic-bezier(.22,.8,.25,1); }
+    @media (max-width: 560px) { .cc-metric { grid-template-columns: 1fr auto; } .cc-delta { grid-column: 1 / -1; text-align: left; } .cc-nav select { flex: 1; } }
     .checklist-chart { margin: 12px 0 18px; }
     .checklist-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
     .checklist-chart-controls select { width: auto; }
@@ -6669,50 +6737,138 @@ progress { accent-color:var(--accent); }
   }
 
   function chartNumber(value) {
-    return value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+    return Number(value || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   }
 
-  function renderCountTrendChart(card, title, subtitle, rows, series, kpis) {
+  /* ---------- Gráficos interativos do dashboard (helpers) ---------- */
+  const CC_WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  function ccWeekday(date) {
+    const d = new Date(String(date).slice(0, 10) + "T12:00:00");
+    return Number.isNaN(d.getTime()) ? "" : CC_WEEKDAYS[d.getDay()];
+  }
+  function ccShort(date) { return String(date).slice(5, 10).split("-").reverse().join("/"); }
+  function ccDelta(cur, prev, better) {
+    if (prev === undefined || prev === null) return { text: "primeiro registro", cls: "" };
+    const diff = (cur || 0) - (prev || 0);
+    if (!diff) return { text: "= igual à anterior", cls: "" };
+    const pct = prev ? " (" + (diff > 0 ? "+" : "") + Math.round(100 * diff / prev) + "%)" : "";
+    const good = better === "up" ? diff > 0 : better === "down" ? diff < 0 : null;
+    return { text: (diff > 0 ? "▲ +" : "▼ ") + chartNumber(diff) + pct, cls: good === null ? "" : good ? "up" : "down" };
+  }
+  function ccSegment(label, options, current, onPick) {
+    const seg = mk("div", "cc-seg");
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", label);
+    const buttons = options.map(([value, text]) => {
+      const b = mk("button", "", text);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(String(value) === String(current)));
+      b.addEventListener("click", () => {
+        buttons.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+        onPick(value);
+      });
+      seg.append(b);
+      return b;
+    });
+    return seg;
+  }
+  function ccDot(color) {
+    const dot = mk("i", "count-chart-dot");
+    dot.style.background = color;
+    dot.setAttribute("aria-hidden", "true");
+    return dot;
+  }
+
+  /*
+    Gráfico de tendência por data (Cotação, Molhos, Hortifruti e histórico dos checklists).
+    - Barras ou linha, filtro de quantidade de registros, legenda que liga/desliga indicadores.
+    - Passar o mouse/dedo mostra os valores; tocar fixa a data no painel de detalhe,
+      que compara com a data anterior e com a média do período.
+    opts: { defaultRange: número de registros exibidos de início, type: "bar" | "line" }
+    series: [{ key, label, color, better?: "up" | "down" }]
+  */
+  function renderCountTrendChart(card, title, subtitle, allRows, series, kpis, opts = {}) {
     card.classList.add("count-chart-card");
+    card.replaceChildren(mk("h3", "", title), mk("p", "count-chart-subtitle", subtitle));
+    if (!allRows.length) {
+      card.append(mk("p", "hint", "Nenhum registro salvo no período."));
+      return;
+    }
     const metrics = mk("div", "count-chart-kpis");
     kpis.forEach(({ value, label }) => {
       const metric = mk("div", "count-chart-kpi");
       metric.append(mk("strong", "", String(value)), mk("span", "", label));
       metrics.append(metric);
     });
-    card.replaceChildren(mk("h3", "", title), mk("p", "count-chart-subtitle", subtitle));
-    if (!rows.length) {
-      card.append(mk("p", "hint", "Nenhum registro salvo no período."));
-      return;
+
+    const hidden = new Set();
+    const hasStatus = series.some(s => s.key === "ok") && series.some(s => s.key === "bad");
+    let chartType = opts.type || "bar";
+    let range = opts.defaultRange && allRows.length > opts.defaultRange ? opts.defaultRange : 0;
+    let rows = [], selected = 0, hover = -1, tipTimer = 0;
+    let geo = null, groups = [], svg = null;
+
+    // Barra de ferramentas
+    const toolbar = mk("div", "cc-toolbar");
+    toolbar.append(ccSegment("Tipo de gráfico", [["bar", "Barras"], ["line", "Linha"]], chartType, v => { chartType = v; draw(); }));
+    const rangeOptions = [7, 15].filter(n => n < allRows.length).map(n => [String(n), "Últimos " + n]);
+    if (rangeOptions.length) {
+      toolbar.append(ccSegment("Quantidade de registros", [...rangeOptions, ["0", "Todos (" + allRows.length + ")"]], String(range), v => { range = Number(v); applyRange(); }));
     }
-    const hiddenSeries = new Set();
+
+    // Legenda
     const legend = mk("div", "count-chart-legend");
     legend.setAttribute("role", "group");
     legend.setAttribute("aria-label", "Indicadores de " + title);
-    const selection = mk("div", "count-chart-selection");
-    const dateLabel = mk("label", "", "Data selecionada");
-    const dateSelect = mk("select");
-    dateSelect.setAttribute("aria-label", "Data selecionada");
-    const dateValues = mk("p");
-    dateValues.setAttribute("role", "status");
-    rows.forEach(({ date }) => {
-      const option = mk("option", "", fmtDate(date));
-      option.value = date;
-      dateSelect.append(option);
+    series.forEach(({ key, label, color }) => {
+      const button = mk("button");
+      button.type = "button";
+      button.setAttribute("aria-pressed", "true");
+      button.title = "Mostrar ou ocultar " + label;
+      button.append(ccDot(color), document.createTextNode(label));
+      button.addEventListener("click", () => {
+        if (hidden.has(key)) hidden.delete(key); else hidden.add(key);
+        button.setAttribute("aria-pressed", String(!hidden.has(key)));
+        draw();
+      });
+      legend.append(button);
     });
-    dateSelect.value = rows.at(-1).date;
-    dateLabel.append(dateSelect);
-    selection.append(dateLabel, dateValues);
-    card.append(metrics);
-    card.append(mk("p", "hint count-chart-guide", "Toque no gráfico ou escolha uma data. Use a legenda para mostrar ou ocultar indicadores."), legend);
 
-    const height = 200, left = 52, right = 14, top = 16, bottom = 36;
-    const width = Math.max(390, left + right + rows.length * 42);
-    const plotHeight = height - top - bottom, baseline = top + plotHeight;
-    const groupWidth = (width - left - right) / rows.length;
-    const max = Math.max(1, ...rows.flatMap(row => series.map(({ key }) => row[key] || 0)));
-    const step = Math.max(1, Math.ceil(max / 4));
-    const ceiling = Math.ceil(max / step) * step;
+    const guide = mk("p", "hint count-chart-guide", "Passe o mouse ou o dedo no gráfico para ver os valores. Toque numa data para comparar com a anterior. Desligue um indicador na legenda para ver a linha de média.");
+
+    // Área do gráfico + dica flutuante
+    const stage = mk("div", "cc-stage");
+    const scroll = mk("div", "count-chart-scroll");
+    scroll.tabIndex = 0;
+    scroll.setAttribute("aria-label", title + " por data. Use as setas para trocar a data.");
+    const tip = mk("div", "cc-tip");
+    tip.setAttribute("aria-hidden", "true");
+    stage.append(scroll, tip);
+
+    // Painel da data selecionada
+    const detail = mk("div", "cc-detail");
+    detail.setAttribute("aria-live", "polite");
+
+    // Tabela com todos os valores
+    const details = mk("details", "count-chart-data");
+    const table = mk("table", "dash-table"), head = table.createTHead().insertRow(), body = table.createTBody();
+    ["Data", ...series.map(item => item.label), ...(hasStatus ? ["Conformidade"] : [])].forEach(label => head.append(mk("th", "", label)));
+    [...allRows].reverse().forEach(row => {
+      const tr = body.insertRow();
+      const cells = [fmtDate(row.date), ...series.map(({ key }) => chartNumber(row[key] || 0))];
+      if (hasStatus) cells.push(conformity(row) === null ? "—" : conformity(row) + "%");
+      cells.forEach(value => tr.append(mk("td", "", value)));
+    });
+    const tableWrap = mk("div", "table-wrap");
+    tableWrap.append(table);
+    details.append(mk("summary", "", "Ver tabela com todos os valores"), tableWrap);
+
+    card.append(metrics, toolbar, legend, guide, stage, detail, details);
+
+    function conformity(row) {
+      const total = (row.ok || 0) + (row.bad || 0);
+      return total ? Math.round(100 * (row.ok || 0) / total) : null;
+    }
     const ns = "http://www.w3.org/2000/svg";
     function shape(tag, attributes, value) {
       const node = document.createElementNS(ns, tag);
@@ -6720,101 +6876,257 @@ progress { accent-color:var(--accent); }
       if (value !== undefined) node.textContent = value;
       return node;
     }
-    const svg = shape("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": title + " por data", class: "count-chart-svg" });
-    svg.style.minWidth = (rows.length * 42 + left + right) + "px";
-    for (let tick = 0; tick <= ceiling; tick += step) {
-      const y = baseline - plotHeight * tick / ceiling;
-      svg.append(
-        shape("line", { x1: left, x2: width - right, y1: y, y2: y, stroke: "var(--border)" }),
-        shape("text", { x: left - 7, y: y + 4, fill: "var(--muted)", "font-size": 11, "text-anchor": "end" }, chartNumber(tick))
-      );
+    const shownSeries = () => series.filter(s => !hidden.has(s.key));
+    const avgOf = key => rows.reduce((sum, row) => sum + (row[key] || 0), 0) / Math.max(1, rows.length);
+
+    function draw() {
+      const shown = shownSeries();
+      const height = 236, left = 46, right = 18, top = 22, bottom = 46;
+      const slot = Math.max(46, chartType === "bar" ? shown.length * 20 + 18 : 46);
+      const width = Math.max(390, left + right + rows.length * slot);
+      const plotH = height - top - bottom, base = top + plotH;
+      const gw = (width - left - right) / rows.length;
+      const max = Math.max(1, ...rows.flatMap(r => shown.map(s => r[s.key] || 0)));
+      const rawStep = max / 4, mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+      const step = Math.max(1, [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= rawStep) || rawStep);
+      const ceiling = Math.ceil(max / step) * step;
+      const yOf = v => base - plotH * v / ceiling;
+      geo = { width, left, gw };
+
+      svg = shape("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": title + " por data", class: "count-chart-svg cc-svg" });
+      svg.style.minWidth = (rows.length * slot + left + right) + "px";
+      for (let tick = 0; tick <= ceiling + 1e-9; tick += step) {
+        const y = yOf(tick);
+        svg.append(
+          shape("line", { x1: left, x2: width - right, y1: y, y2: y, stroke: "var(--border)", "stroke-dasharray": tick ? "3 4" : "" }),
+          shape("text", { x: left - 8, y: y + 4, fill: "var(--muted)", "font-size": 11, "text-anchor": "end" }, chartNumber(tick))
+        );
+      }
+
+      groups = rows.map((row, index) => {
+        const cx = left + gw * (index + 0.5);
+        const g = shape("g", { class: "cc-group" });
+        const band = shape("rect", { x: cx - gw / 2 + 2, y: top - 8, width: gw - 4, height: plotH + 8, rx: 6, class: "cc-band" });
+        g.append(band,
+          shape("text", { x: cx, y: height - 24, fill: "var(--text)", "font-size": 11, "text-anchor": "middle", class: "cc-xlabel" }, ccShort(row.date)),
+          shape("text", { x: cx, y: height - 10, fill: "var(--muted)", "font-size": 10, "text-anchor": "middle" }, ccWeekday(row.date)));
+        svg.append(g);
+        return { g, cx };
+      });
+
+      if (!shown.length) {
+        svg.append(shape("text", { x: width / 2, y: top + plotH / 2, fill: "var(--muted)", "font-size": 13, "text-anchor": "middle" }, "Ative um indicador na legenda"));
+      } else if (chartType === "bar") {
+        const barW = Math.min(26, (gw - 12) / shown.length - 3);
+        rows.forEach((row, index) => {
+          const { g, cx } = groups[index];
+          shown.forEach(({ key, color }, i) => {
+            const value = row[key] || 0;
+            const h = plotH * value / ceiling;
+            const x = cx + (i - (shown.length - 1) / 2) * (barW + 3) - barW / 2;
+            if (value) {
+              const bar = shape("rect", { x, y: base - h, width: barW, height: h, rx: Math.min(5, h / 2, barW / 2), fill: color, class: "cc-mark cc-bar" });
+              bar.style.animationDelay = (index * 25) + "ms";
+              g.append(bar);
+              if (barW >= 13 && rows.length <= 15) g.append(shape("text", { x: x + barW / 2, y: base - h - 5, fill: "var(--text)", "font-size": 10, "text-anchor": "middle", class: "cc-mark cc-val" }, chartNumber(value)));
+            } else {
+              g.append(shape("line", { x1: x, x2: x + barW, y1: base, y2: base, stroke: color, "stroke-width": 2, class: "cc-mark" }));
+            }
+          });
+        });
+      } else {
+        shown.forEach(({ key, color }) => {
+          const pts = rows.map((row, index) => [groups[index].cx, yOf(row[key] || 0)]);
+          const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+          if (shown.length === 1 && pts.length > 1) {
+            svg.append(shape("path", { d: d + ` L${pts.at(-1)[0].toFixed(1)} ${base} L${pts[0][0].toFixed(1)} ${base} Z`, fill: color, opacity: 0.12 }));
+          }
+          svg.append(shape("path", { d, fill: "none", stroke: color, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round", pathLength: 1, class: "cc-line" }));
+          rows.forEach((row, index) => {
+            const [x, y] = pts[index];
+            groups[index].g.append(shape("circle", { cx: x, cy: y, r: 4, fill: "var(--surface)", stroke: color, "stroke-width": 2.5, class: "cc-mark cc-point" }));
+            if (rows.length <= 12) groups[index].g.append(shape("text", { x, y: y - 9, fill: "var(--text)", "font-size": 10, "text-anchor": "middle", class: "cc-mark cc-val" }, chartNumber(row[key] || 0)));
+          });
+        });
+        // pontos por cima das linhas
+        groups.forEach(({ g }) => svg.append(g));
+      }
+
+      if (shown.length === 1 && rows.length > 1) {
+        const avg = avgOf(shown[0].key), y = yOf(avg);
+        svg.append(
+          shape("line", { x1: left, x2: width - right, y1: y, y2: y, stroke: shown[0].color, "stroke-width": 1.5, "stroke-dasharray": "6 5", opacity: 0.85 }),
+          shape("text", { x: width - right, y: y - 6, fill: shown[0].color, "font-size": 11, "text-anchor": "end", "font-weight": 700 }, "média " + chartNumber(Math.round(avg * 10) / 10))
+        );
+      }
+
+      svg.addEventListener("pointermove", event => {
+        if (event.pointerType === "touch") return;
+        const index = indexAt(event);
+        if (index !== hover) { hover = index; highlight(); }
+        if (index < 0) hideTip(); else showTip(index, event);
+      });
+      svg.addEventListener("pointerleave", event => {
+        if (event.pointerType === "touch") return;
+        hover = -1; highlight(); hideTip();
+      });
+      svg.addEventListener("click", event => {
+        const index = indexAt(event);
+        if (index < 0) return;
+        selected = index;
+        updateDetail();
+        highlight();
+        showTip(index, event);
+        if (event.pointerType !== "mouse") { clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 2600); }
+      });
+      scroll.replaceChildren(svg);
+      highlight();
+      updateDetail();
     }
-    const plot = shape("g", {});
-    svg.append(plot);
-    let hits = [];
-    function updateSelection(reveal = false) {
-      const row = rows[dateSelect.selectedIndex];
+
+    function indexAt(event) {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return -1;
+      const x = (event.clientX - rect.left) * geo.width / rect.width;
+      const index = Math.floor((x - geo.left) / geo.gw);
+      return index >= 0 && index < rows.length ? index : -1;
+    }
+    function highlight() {
+      if (!svg) return;
+      svg.classList.toggle("cc-dim", hover >= 0);
+      groups.forEach(({ g }, index) => {
+        g.classList.toggle("cc-on", index === hover);
+        g.classList.toggle("cc-sel", index === selected);
+      });
+    }
+    function showTip(index, event) {
+      const row = rows[index];
       if (!row) return;
-      hits.forEach(hit => hit.classList.toggle("is-selected", hit.dataset.date === row.date));
-      const shown = series.filter(item => !hiddenSeries.has(item.key));
-      dateValues.textContent = shown.length
-        ? shown.map(({ key, label }) => label + " — " + chartNumber(row[key] || 0)).join(" · ")
-        : "Selecione um indicador na legenda para ver os valores.";
-      if (reveal) {
-        const hit = hits[dateSelect.selectedIndex]?.getBoundingClientRect();
-        const viewport = scroll.getBoundingClientRect();
-        if (hit && (hit.left < viewport.left || hit.right > viewport.right)) {
-          scroll.scrollLeft += hit.left - viewport.left - (viewport.width - hit.width) / 2;
-        }
+      const shown = shownSeries();
+      tip.replaceChildren(mk("b", "", ccWeekday(row.date) + ", " + fmtDate(row.date)));
+      shown.forEach(({ key, label, color }) => {
+        const line = mk("div", "cc-tip-row");
+        const name = mk("span");
+        name.append(ccDot(color), document.createTextNode(label));
+        line.append(name, mk("strong", "", chartNumber(row[key] || 0)));
+        tip.append(line);
+      });
+      if (hasStatus && conformity(row) !== null) tip.append(mk("div", "cc-tip-foot", "Conformidade: " + conformity(row) + "%"));
+      if (!shown.length) tip.append(mk("div", "cc-tip-foot", "Nenhum indicador ativo"));
+      const stageRect = stage.getBoundingClientRect();
+      tip.classList.add("show");
+      let x = event.clientX - stageRect.left + 14;
+      if (x + tip.offsetWidth > stageRect.width - 4) x = event.clientX - stageRect.left - tip.offsetWidth - 14;
+      let y = event.clientY - stageRect.top - tip.offsetHeight - 12;
+      if (y < 0) y = event.clientY - stageRect.top + 18;
+      tip.style.left = Math.max(4, x) + "px";
+      tip.style.top = y + "px";
+    }
+    function hideTip() { tip.classList.remove("show"); }
+
+    function updateDetail() {
+      const row = rows[selected];
+      if (!row) return;
+      const prev = rows[selected - 1];
+      const shown = shownSeries();
+      detail.replaceChildren();
+
+      const headLine = mk("div", "cc-detail-head");
+      const when = mk("div");
+      when.append(mk("strong", "", ccWeekday(row.date) + ", " + fmtDate(row.date)),
+        mk("span", "hint", " · registro " + (selected + 1) + " de " + rows.length));
+      const nav = mk("div", "cc-nav");
+      const back = mk("button", "btn-edit", "‹ Anterior");
+      back.type = "button"; back.disabled = selected <= 0;
+      back.addEventListener("click", () => select(selected - 1));
+      const forward = mk("button", "btn-edit", "Próxima ›");
+      forward.type = "button"; forward.disabled = selected >= rows.length - 1;
+      forward.addEventListener("click", () => select(selected + 1));
+      const picker = mk("select");
+      picker.setAttribute("aria-label", "Escolher data");
+      rows.forEach((r, index) => {
+        const option = mk("option", "", fmtDate(r.date));
+        option.value = index;
+        picker.append(option);
+      });
+      picker.value = String(selected);
+      picker.addEventListener("change", () => select(Number(picker.value)));
+      nav.append(back, picker, forward);
+      headLine.append(when, nav);
+      detail.append(headLine);
+
+      if (!shown.length) {
+        detail.append(mk("p", "cc-insight", "Ative um indicador na legenda para ver os valores."));
+        return;
+      }
+      const maxShown = Math.max(1, ...rows.flatMap(r => shown.map(s => r[s.key] || 0)));
+      shown.forEach(({ key, label, color, better }) => {
+        const value = row[key] || 0;
+        const delta = ccDelta(value, prev ? prev[key] || 0 : undefined, better);
+        const line = mk("div", "cc-metric");
+        const name = mk("span", "cc-metric-name");
+        name.append(ccDot(color), document.createTextNode(label));
+        const meter = mk("span", "count-chart-track");
+        const fill = mk("span", "count-chart-fill");
+        fill.style.width = (100 * value / maxShown) + "%";
+        fill.style.background = color;
+        meter.append(fill);
+        line.append(name, mk("strong", "", chartNumber(value)), mk("span", "cc-delta " + delta.cls, delta.text), meter);
+        detail.append(line);
+      });
+      if (hasStatus && conformity(row) !== null) {
+        const pct = conformity(row);
+        const line = mk("div", "cc-metric");
+        const meter = mk("span", "count-chart-track");
+        const fill = mk("span", "count-chart-fill");
+        fill.style.width = pct + "%";
+        fill.style.background = pct >= 90 ? "#74d4bd" : pct >= 70 ? "#f0bb70" : "#f2a29d";
+        meter.append(fill);
+        const prevPct = prev ? conformity(prev) : null;
+        const delta = prevPct === null ? { text: prev ? "—" : "primeiro registro", cls: "" } : ccDelta(pct, prevPct, "up");
+        line.append(mk("span", "cc-metric-name", "Conformidade"), mk("strong", "", pct + "%"), mk("span", "cc-delta " + delta.cls, delta.text.replace(/ \(.*\)$/, "") + (prevPct !== null && pct !== prevPct ? " p.p." : "")), meter);
+        detail.append(line);
+      }
+      // Frase-resumo do período
+      const parts = shown.map(({ key, label }) => {
+        const avg = avgOf(key), value = row[key] || 0;
+        const peak = rows.reduce((best, r) => (r[key] || 0) > (best[key] || 0) ? r : best, rows[0]);
+        const rel = rows.length < 2 ? "" : value > avg * 1.05 ? "acima da média" : value < avg * 0.95 ? "abaixo da média" : "na média";
+        return label + ": " + (rel ? rel + " (" + chartNumber(Math.round(avg * 10) / 10) + ")" : "sem comparação") +
+          (rows.length > 1 ? ", maior valor " + chartNumber(peak[key] || 0) + " em " + ccShort(peak.date) : "");
+      });
+      detail.append(mk("p", "cc-insight", "No período exibido — " + parts.join(" · ") + "."));
+    }
+
+    function select(index) {
+      if (index < 0 || index >= rows.length) return;
+      selected = index;
+      updateDetail();
+      highlight();
+      reveal();
+    }
+    function reveal() {
+      if (!svg || !geo) return;
+      const scale = svg.getBoundingClientRect().width / geo.width;
+      const cx = (geo.left + geo.gw * (selected + 0.5)) * scale;
+      if (cx < scroll.scrollLeft + 30 || cx > scroll.scrollLeft + scroll.clientWidth - 30) {
+        scroll.scrollLeft = cx - scroll.clientWidth / 2;
       }
     }
-    function drawSeries() {
-      plot.replaceChildren();
-      hits = [];
-      const shown = series.filter(item => !hiddenSeries.has(item.key));
-      const barWidth = Math.min(23, (groupWidth - 10) / Math.max(1, shown.length) - 3);
-      rows.forEach((row, index) => {
-        const center = left + groupWidth * (index + 0.5);
-        const day = row.date.slice(5, 10).split("-").reverse().join("/");
-        plot.append(shape("text", { x: center, y: height - 13, fill: "var(--text)", "font-size": 11, "text-anchor": "middle" }, day));
-        shown.forEach(({ key, label, color }, i) => {
-          const value = row[key] || 0;
-          const h = plotHeight * value / ceiling;
-          const x = center + (i - (shown.length - 1) / 2) * (barWidth + 3) - barWidth / 2;
-          const mark = value
-            ? shape("rect", { x, y: baseline - h, width: barWidth, height: h, rx: Math.min(4, h / 2), fill: color })
-            : shape("line", { x1: x, x2: x + barWidth, y1: baseline, y2: baseline, stroke: color, "stroke-width": 2 });
-          mark.append(shape("title", {}, fmtDate(row.date) + " · " + label + " — " + chartNumber(value)));
-          plot.append(mark);
-        });
-        const hit = shape("rect", { x: center - groupWidth / 2, y: top,
-          width: groupWidth, height: height - top - 4, rx: 4, class: "count-chart-hit" });
-        hit.dataset.date = row.date;
-        hit.append(shape("title", {}, fmtDate(row.date) + " · " +
-          shown.map(({ key, label }) => label + " — " + chartNumber(row[key] || 0)).join(" · ")));
-        hit.addEventListener("click", () => {
-          dateSelect.value = row.date;
-          updateSelection();
-        });
-        hits.push(hit);
-        plot.append(hit);
-      });
-      updateSelection();
+    function applyRange() {
+      rows = range ? allRows.slice(-range) : allRows;
+      selected = rows.length - 1;
+      hover = -1;
+      draw();
+      requestAnimationFrame(() => { scroll.scrollLeft = scroll.scrollWidth; });
     }
-    series.forEach(({ key, label, color }) => {
-      const button = mk("button"), dot = mk("i", "count-chart-dot");
-      button.type = "button";
-      button.setAttribute("aria-pressed", "true");
-      dot.style.background = color;
-      dot.setAttribute("aria-hidden", "true");
-      button.append(dot, document.createTextNode(label));
-      button.addEventListener("click", () => {
-        if (hiddenSeries.has(key)) hiddenSeries.delete(key);
-        else hiddenSeries.add(key);
-        button.setAttribute("aria-pressed", String(!hiddenSeries.has(key)));
-        drawSeries();
-      });
-      legend.append(button);
+    scroll.addEventListener("keydown", event => {
+      const moves = { ArrowLeft: selected - 1, ArrowRight: selected + 1, Home: 0, End: rows.length - 1 };
+      if (!(event.key in moves)) return;
+      event.preventDefault();
+      select(moves[event.key]);
     });
-    dateSelect.addEventListener("change", () => updateSelection(true));
-    const scroll = mk("div", "count-chart-scroll");
-    scroll.tabIndex = 0;
-    scroll.setAttribute("aria-label", title + " por data");
-    scroll.append(svg);
-
-    const details = mk("details", "count-chart-data");
-    const table = mk("table", "dash-table"), head = table.createTHead().insertRow(), body = table.createTBody();
-    ["Data", ...series.map(item => item.label)].forEach(label => head.append(mk("th", "", label)));
-    rows.forEach(row => {
-      const tr = body.insertRow();
-      [fmtDate(row.date), ...series.map(({ key }) => chartNumber(row[key] || 0))].forEach(value => tr.append(mk("td", "", value)));
-    });
-    const wrap = mk("div", "table-wrap");
-    wrap.append(table);
-    details.append(mk("summary", "", "Ver valores por data"), wrap);
-    card.append(scroll, selection, details);
-    drawSeries();
-    updateSelection(true);
+    applyRange();
   }
 
   function renderChecklistChart(name) {
@@ -6837,7 +7149,7 @@ progress { accent-color:var(--accent); }
 
     const green = "#74d4bd", red = "#f2a29d", gold = "#f0bb70", blue = "#98c6fa";
     const tally = (items, value) => Array.isArray(items) ? items.filter(item => item === value).length : 0;
-    const statusSeries = [{ key: "ok", label: "Conformes", color: green }, { key: "bad", label: "Não conformes", color: red }];
+    const statusSeries = [{ key: "ok", label: "Conformes", color: green, better: "up" }, { key: "bad", label: "Não conformes", color: red, better: "down" }];
     const records = [{ key: "total", label: "Registros salvos", color: blue }];
     const sources = {
       limpeza: ["cleaning_checklists", "log_date", statusSeries, row => ({ ok: tally(row.items, "C"), bad: tally(row.items, "NC") })],
@@ -6851,7 +7163,7 @@ progress { accent-color:var(--accent); }
         [{ key: "preventive", label: "Preventivas", color: blue }, { key: "corrective", label: "Corretivas", color: gold }],
         row => ({ preventive: tally(row.entries?.map(entry => entry?.service), "Preventivo"), corrective: tally(row.entries?.map(entry => entry?.service), "Corretivo") })],
       recebimento: ["raw_material_receipts", "receipt_date",
-        [{ key: "received", label: "Produtos recebidos", color: green }, { key: "returned", label: "Produtos devolvidos", color: red }],
+        [{ key: "received", label: "Produtos recebidos", color: green, better: "up" }, { key: "returned", label: "Produtos devolvidos", color: red, better: "down" }],
         row => ({ received: tally(row.items?.map(item => item?.action), "Recebido"), returned: tally(row.items?.map(item => item?.action), "Devolvido") })]
     };
     const sheetStatus = ["abertura", "fechamento_casa", "producao", "salao", "copa"].includes(name);
@@ -6926,7 +7238,12 @@ progress { accent-color:var(--accent); }
           value: chartNumber(rows.reduce((sum, row) => sum + (row[key] || 0), 0)),
           label
         }));
-        renderCountTrendChart(card, "Histórico do checklist", subtitle, rows, series, totals);
+        if (series === statusSeries) {
+          const ok = rows.reduce((sum, row) => sum + (row.ok || 0), 0), bad = rows.reduce((sum, row) => sum + (row.bad || 0), 0);
+          totals.push({ value: ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—", label: "de conformidade no período" });
+        }
+        totals.push({ value: rows.length, label: rows.length === 1 ? "dia com registro" : "dias com registro" });
+        renderCountTrendChart(card, "Histórico do checklist", subtitle, rows, series, totals, { defaultRange: 15 });
       } catch (error) {
         if (!isCurrent()) return;
         card.replaceChildren(mk("h3", "", "Histórico do checklist"),
@@ -6939,47 +7256,152 @@ progress { accent-color:var(--accent); }
   }
 
   function renderSauceRankings(parent, rankingRows) {
-    const section = document.createElement("div"); section.style.cssText = "border-top:1px solid var(--border);margin-top:14px;padding-top:13px";
-    const title = document.createElement("h4"); title.textContent = "Mais e menos vendidos"; title.style.cssText = "font:700 12px Manrope,sans-serif;margin:0 0 4px";
-    const caption = document.createElement("div"); caption.className = "count-chart-subtitle"; caption.textContent = "Vendas acumuladas nos últimos registros de contagem";
-    section.append(title, caption);
+    const section = mk("div", "cc-rank-section");
+    section.append(mk("h4", "cc-rank-title", "Mais e menos vendidos"),
+      mk("div", "count-chart-subtitle", "Vendas somadas nas contagens salvas · toque num molho para ver o detalhe"));
     if (!rankingRows.length) { section.appendChild(mk("div", "hint", "Sem dados de vendas preenchidos para calcular o ranking.")); parent.appendChild(section); return; }
     const ranked = rankingRows.filter(row => row.salesEntries > 0).sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name, "pt-BR"));
     if (!ranked.length) { section.appendChild(mk("div", "hint", "Nenhuma venda foi informada nas contagens salvas.")); parent.appendChild(section); return; }
-    const filter = mk("label", "count-chart-ranking-filter", "Exibir");
-    const view = mk("select");
-    view.setAttribute("aria-label", "Exibir");
-    ["5 mais vendidos", "5 menos vendidos", "Todos os molhos"].forEach((label, index) => {
-      const option = mk("option", "", label);
-      option.value = index;
-      view.append(option);
-    });
-    filter.append(view);
-    const ranking = mk("ul", "count-chart-ranking");
+    const total = ranked.reduce((sum, row) => sum + row.sales, 0);
     const max = Math.max(1, ranked[0].sales);
-    function showRanking() {
-      const index = view.selectedIndex;
-      const entries = index === 0 ? ranked.slice(0, 5) : index === 1 ? ranked.slice(-5).reverse() : ranked;
+    let mode = "top", query = "";
+
+    const controls = mk("div", "cc-toolbar");
+    const search = mk("input");
+    search.type = "search";
+    search.placeholder = "Buscar molho";
+    search.setAttribute("aria-label", "Buscar molho");
+    search.className = "cc-search";
+    search.hidden = true;
+    search.addEventListener("input", () => { query = search.value.trim().toLowerCase(); show(); });
+    controls.append(ccSegment("Exibir", [["top", "5 mais vendidos"], ["bottom", "5 menos vendidos"], ["all", "Todos (" + ranked.length + ")"]], mode, value => {
+      mode = value;
+      search.hidden = value !== "all";
+      show();
+    }), search);
+
+    const top3 = ranked.slice(0, 3).reduce((sum, row) => sum + row.sales, 0);
+    const insight = mk("p", "cc-insight",
+      ranked[0].name + " lidera com " + chartNumber(ranked[0].sales) + " vendas (" + Math.round(100 * ranked[0].sales / Math.max(1, total)) + "% do total)." +
+      (ranked.length > 3 ? " Os 3 primeiros somam " + Math.round(100 * top3 / Math.max(1, total)) + "% das vendas." : ""));
+
+    const ranking = mk("ol", "count-chart-ranking cc-ranking");
+    function show() {
+      const entries = mode === "top" ? ranked.slice(0, 5)
+        : mode === "bottom" ? ranked.slice(-5).reverse()
+        : ranked.filter(row => !query || row.name.toLowerCase().includes(query));
       ranking.replaceChildren();
+      if (!entries.length) { ranking.append(mk("li", "hint", "Nenhum molho encontrado.")); return; }
       entries.forEach(row => {
+        const position = ranked.indexOf(row) + 1;
         const item = mk("li");
-        const label = mk("div", "count-chart-rank-label");
-        label.append(mk("span", "", row.name), mk("strong", "", chartNumber(row.sales)));
+        const button = mk("button", "cc-rank");
+        button.type = "button";
+        button.setAttribute("aria-expanded", "false");
+        const label = mk("span", "count-chart-rank-label");
+        const name = mk("span", "cc-rank-name");
+        name.append(mk("span", "cc-rank-pos", position + "º"), document.createTextNode(row.name));
+        label.append(name, mk("strong", "", chartNumber(row.sales) + " · " + Math.round(100 * row.sales / Math.max(1, total)) + "%"));
         const track = mk("span", "count-chart-track");
         track.setAttribute("aria-hidden", "true");
         const fill = mk("span", "count-chart-fill");
         fill.style.width = (100 * row.sales / max) + "%";
-        fill.style.background = index === 1 ? "#f0bb70" : "#74d4bd";
+        fill.style.background = mode === "bottom" ? "#f0bb70" : "#74d4bd";
         track.append(fill);
-        item.append(label, track);
+        const more = mk("span", "cc-rank-more",
+          "Vendido em " + row.salesEntries + (row.salesEntries === 1 ? " contagem" : " contagens") +
+          " · média de " + chartNumber(Math.round(10 * row.sales / row.salesEntries) / 10) + " por contagem" +
+          " · " + position + "º de " + ranked.length);
+        more.hidden = true;
+        button.append(label, track, more);
+        button.addEventListener("click", () => {
+          more.hidden = !more.hidden;
+          button.setAttribute("aria-expanded", String(!more.hidden));
+        });
+        item.append(button);
         ranking.append(item);
       });
     }
-    view.addEventListener("change", showRanking);
-    showRanking();
-    section.append(filter, ranking);
-    const button = document.createElement("button"); button.type = "button"; button.className = "btn-edit"; button.style.marginTop = "8px"; button.textContent = "Gerar PDF do Dashboard"; button.addEventListener("click", generateDashCountsPdf); section.appendChild(button);
+    show();
+    section.append(insight, controls, ranking);
+    const button = mk("button", "btn-edit", "Gerar PDF do Dashboard");
+    button.type = "button";
+    button.style.marginTop = "8px";
+    button.addEventListener("click", generateDashCountsPdf);
+    section.appendChild(button);
     parent.appendChild(section);
+  }
+
+  /* Gráfico de barras horizontais por lacuna (aba Resumo). Toque numa barra abre a lacuna na aba Estoque. */
+  function renderGroupChart(parent, perGroup) {
+    if (!perGroup.length) return;
+    const box = mk("div", "count-chart-card cc-groups");
+    const metricsDef = {
+      status: { label: "Situação do estoque", get: i => i.count, fmt: v => chartNumber(v) + (v === 1 ? " produto" : " produtos") },
+      order: { label: "Itens para pedir", get: i => i.order, fmt: v => chartNumber(v) + (v === 1 ? " item" : " itens") },
+      value: { label: "Valor em estoque", get: i => i.value, fmt: fmtMoney },
+      orderCost: { label: "Pedido estimado", get: i => i.orderCost, fmt: fmtMoney }
+    };
+    let metric = "status";
+    const legend = mk("div", "count-chart-legend cc-static-legend");
+    const list = mk("div", "cc-hbars");
+    const note = mk("p", "cc-insight");
+    box.append(mk("h3", "", "Lacunas em gráfico"),
+      mk("p", "count-chart-subtitle", "Compare as lacunas e toque numa barra para abrir os produtos dela."),
+      ccSegment("Indicador", Object.entries(metricsDef).map(([key, m]) => [key, m.label]), metric, value => { metric = value; draw(); }),
+      legend, list, note);
+
+    function draw() {
+      const { get, fmt } = metricsDef[metric];
+      const sorted = [...perGroup].sort((a, b) => metric === "status"
+        ? (b.low / Math.max(1, b.count)) - (a.low / Math.max(1, a.count)) || b.count - a.count
+        : get(b) - get(a));
+      const total = sorted.reduce((sum, info) => sum + get(info), 0);
+      const max = Math.max(1, ...sorted.map(get));
+      legend.replaceChildren();
+      const legendItem = (color, text) => { const span = mk("span"); span.append(ccDot(color), document.createTextNode(text)); return span; };
+      if (metric === "status") legend.append(legendItem("#74d4bd", "Estoque normal"), legendItem("#f2a29d", "Estoque baixo"));
+      else legend.append(legendItem(metric === "value" ? "#98c6fa" : "#f0bb70", metricsDef[metric].label));
+      list.replaceChildren();
+      sorted.forEach(info => {
+        const value = get(info);
+        const row = mk("button", "cc-hbar");
+        row.type = "button";
+        const head = mk("span", "count-chart-rank-label");
+        const right = metric === "status"
+          ? fmt(value) + (info.low ? " · " + info.low + " baixo" + (info.low === 1 ? "" : "s") : " · tudo ok")
+          : fmt(value) + (total ? " · " + Math.round(100 * value / total) + "%" : "");
+        head.append(mk("span", "", info.g), mk("strong", info.low && metric === "status" ? "negative" : "", right));
+        const track = mk("span", "count-chart-track cc-hbar-track");
+        track.setAttribute("aria-hidden", "true");
+        if (metric === "status") {
+          const okFill = mk("span", "cc-seg-fill"); okFill.style.width = (100 * (info.count - info.low) / max) + "%"; okFill.style.background = "#74d4bd";
+          const lowFill = mk("span", "cc-seg-fill"); lowFill.style.width = (100 * info.low / max) + "%"; lowFill.style.background = "#f2a29d";
+          track.append(okFill, lowFill);
+        } else {
+          const fill = mk("span", "cc-seg-fill"); fill.style.width = (100 * value / max) + "%"; fill.style.background = metric === "value" ? "#98c6fa" : "#f0bb70";
+          track.append(fill);
+        }
+        row.setAttribute("aria-label", info.g + ": " + right + ". Abrir produtos da lacuna.");
+        row.append(head, track);
+        row.addEventListener("click", () => { dashStockGroup = info.g; dashTab = "estoque"; renderDashboard(); });
+        list.append(row);
+      });
+      if (metric === "status") {
+        const worst = sorted[0];
+        const lowTotal = sorted.reduce((sum, info) => sum + info.low, 0);
+        note.textContent = lowTotal
+          ? lowTotal + " produto(s) abaixo do mínimo. Lacuna mais crítica: " + worst.g + " (" + worst.low + " de " + worst.count + ")."
+          : "Nenhuma lacuna com estoque baixo.";
+      } else {
+        const lead = sorted[0];
+        note.textContent = total
+          ? lead.g + " concentra " + Math.round(100 * get(lead) / total) + "% do total (" + fmt(get(lead)) + " de " + fmt(total) + ")."
+          : "Sem valores para este indicador.";
+      }
+    }
+    draw();
+    parent.appendChild(box);
   }
 
   function generateDashCountsPdf() {
@@ -7049,19 +7471,19 @@ progress { accent-color:var(--accent); }
         });
         days.set(session.count_date, day);
       });
-      const quoteRows = [...quoteDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-7).map(row => ({ ...row, label: row.date.slice(5).replace("-", "/") }));
-      dashboardQuoteChartRows = quoteRows;
+      const quoteRows = [...quoteDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-30).map(row => ({ ...row, label: row.date.slice(5).replace("-", "/") }));
+      dashboardQuoteChartRows = quoteRows.slice(-7);
       const quoteLatest = quoteRows[quoteRows.length - 1];
       quoteCard.replaceChildren();
       renderCountTrendChart(quoteCard, "Cotação", "Produtos conferidos e produtos com pedido · últimos registros", quoteRows,
         [{ key: "checked", label: "Conferidos", color: "#74d4bd" }, { key: "toOrder", label: "Com pedido", color: "#f0bb70" }],
-        [{ value: quoteLatest ? quoteLatest.checked : "—", label: "conferidos na última data" }, { value: quoteLatest ? quoteLatest.toOrder : "—", label: "itens a pedir" }]);
+        [{ value: quoteLatest ? quoteLatest.checked : "—", label: "conferidos na última data" }, { value: quoteLatest ? quoteLatest.toOrder : "—", label: "itens a pedir" }], { defaultRange: 7 });
 
-      const hortifrutiRows = [...hortifrutiDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-7);
+      const hortifrutiRows = [...hortifrutiDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-30);
       const hortifrutiLatest = hortifrutiRows.at(-1);
       renderCountTrendChart(hortifrutiCard, "Hortifruti", "Produtos contados e produtos com pedido · últimos registros", hortifrutiRows,
         [{ key: "checked", label: "Contados", color: "#74d4bd" }, { key: "toOrder", label: "Com pedido", color: "#f0bb70" }],
-        [{ value: hortifrutiLatest?.checked ?? "—", label: "contados na última data" }, { value: hortifrutiLatest?.toOrder ?? "—", label: "itens a pedir na última data" }]);
+        [{ value: hortifrutiLatest?.checked ?? "—", label: "contados na última data" }, { value: hortifrutiLatest?.toOrder ?? "—", label: "itens a pedir na última data" }], { defaultRange: 7 });
 
       const sauceDays = new Map();
       const sauceRankings = new Map();
@@ -7079,13 +7501,13 @@ progress { accent-color:var(--accent); }
         });
         sauceDays.set(session.count_date, day);
       });
-      const sauceRows = [...sauceDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-7).map(row => ({ ...row, label: row.date.slice(5).replace("-", "/") }));
+      const sauceRows = [...sauceDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-30).map(row => ({ ...row, label: row.date.slice(5).replace("-", "/") }));
       dashboardSauceRankingRows = [...sauceRankings.values()];
       const sauceLatest = sauceRows[sauceRows.length - 1];
       sauceCard.replaceChildren();
       renderCountTrendChart(sauceCard, "Molhos", "Vendas e pedidos somados por contagem · últimos registros", sauceRows,
-        [{ key: "sales", label: "Vendas", color: "#b6a6ff" }, { key: "order", label: "Pedido", color: "#f0bb70" }],
-        [{ value: sauceLatest ? sauceLatest.sales.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—", label: "vendas na última data" }, { value: sauceLatest ? sauceLatest.order.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—", label: "unidades pedidas" }]);
+        [{ key: "sales", label: "Vendas", color: "#b6a6ff", better: "up" }, { key: "order", label: "Pedido", color: "#f0bb70" }],
+        [{ value: sauceLatest ? sauceLatest.sales.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—", label: "vendas na última data" }, { value: sauceLatest ? sauceLatest.order.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—", label: "unidades pedidas" }], { defaultRange: 7 });
       renderSauceRankings(sauceCard, dashboardSauceRankingRows);
     } catch (error) {
       if (!grid.isConnected) return;
@@ -7214,7 +7636,8 @@ progress { accent-color:var(--accent); }
 
     // Por lacuna
     const tableSec = dashSection("{folder} Por lacuna");
-    tableSec.appendChild(mk("div", "hint", "Toque numa lacuna para ver e editar os produtos dela."));
+    tableSec.appendChild(mk("div", "hint", "Toque numa lacuna (no gráfico ou na tabela) para ver e editar os produtos dela."));
+    renderGroupChart(tableSec, perGroup);
     const wrap = mk("div", "table-wrap");
     const table = mk("table", "dash-table");
 
