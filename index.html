@@ -986,7 +986,7 @@ progress { accent-color:var(--accent); }
 
   <div id="sheetStockView" hidden>
     <div class="sauce-head">
-      <div><h2 class="section-heading">Cotação</h2><div class="hint">Contagem de estoque e sugestão de pedido</div></div>
+      <div><h2 class="section-heading" id="sheetStockTitle">Cotação</h2><div class="hint" id="sheetStockHint">Contagem de estoque e sugestão de pedido</div></div>
       <div class="sauce-date"><label for="sheetStockDate">Data da contagem</label><input id="sheetStockDate" type="date"></div>
     </div>
     <div id="sheetStockGroups" class="modules"></div>
@@ -3479,7 +3479,7 @@ progress { accent-color:var(--accent); }
     countInputs = [];
 
     const groupNames = stockGroupNames();
-    if (!groupNames.includes(activeStockTab)) activeStockTab = groupNames[0];
+    if (activeStockTab !== "Cotação" && !groupNames.includes(activeStockTab)) activeStockTab = groupNames[0];
 
     const groupEls = {};
     const lowBy = {};
@@ -3668,6 +3668,12 @@ progress { accent-color:var(--accent); }
     sauceBtn.innerHTML = '<div class="op-category-icon"><svg viewBox="0 0 24 24">' + STOCK_SVG.Molhos + '</svg></div><h3>Molhos</h3><p>' + SAUCE_CATALOG.length + ' produtos</p>';
     sauceBtn.addEventListener("click", () => openStockGroup("Molhos"));
     box.appendChild(sauceBtn);
+    const hortifrutiBtn = document.createElement("button");
+    hortifrutiBtn.type = "button";
+    hortifrutiBtn.className = "module op-category";
+    hortifrutiBtn.innerHTML = '<div class="op-category-icon"><svg viewBox="0 0 24 24">' + STOCK_SVG.Hortifruti + '</svg></div><h3>Hortifruti</h3><p>' + HORTIFRUTI_STOCK.Hortifruti.length + ' produtos</p>';
+    hortifrutiBtn.addEventListener("click", () => openStockGroup("Hortifruti"));
+    box.appendChild(hortifrutiBtn);
     const quoteBtn = document.createElement("button"); quoteBtn.type = "button"; quoteBtn.className = "module op-category";
     quoteBtn.innerHTML = '<div class="op-category-icon"><svg viewBox="0 0 24 24">' + STOCK_SVG.Outros + '</svg></div><h3>Cotação</h3><p>' + Object.values(SHEET_STOCK).reduce((n, items) => n + items.length, 0) + ' produtos da planilha</p>';
     quoteBtn.addEventListener("click", () => openStockGroup("Cotação"));
@@ -3676,7 +3682,7 @@ progress { accent-color:var(--accent); }
 
   // Há contagens digitadas na lacuna aberta que ainda não foram salvas?
   function stockGroupDirty() {
-    if (activeStockTab === "Cotação" && typeof sheetStockDirty !== "undefined" && sheetStockDirty) return true;
+    if (["Cotação", "Hortifruti"].includes(activeStockTab) && typeof sheetStockDirty !== "undefined" && sheetStockDirty) return true;
     if (activeStockTab === "Molhos" && sauceDirty) return true;
     return countInputs.some(entry => {
       if (entry.group !== activeStockTab) return false;
@@ -3695,7 +3701,7 @@ progress { accent-color:var(--accent); }
   function openStockGroup(name) {
     activeStockTab = name;
 
-    const sheetMode = name === "Cotação";
+    const sheetMode = name === "Cotação" || name === "Hortifruti";
     document.getElementById("sheetStockView").hidden = !sheetMode;
     document.getElementById("stockSauceView").hidden = sheetMode || name !== "Molhos";
     const sauceMode = name === "Molhos";
@@ -3709,6 +3715,10 @@ progress { accent-color:var(--accent); }
       document.getElementById("stockGroupView").hidden = false;
       document.getElementById("sheetStockGroups").hidden = true;
       document.getElementById("sheetStockTable").hidden = true;
+      document.getElementById("sheetStockTitle").textContent = name;
+      document.getElementById("sheetStockHint").textContent = name === "Hortifruti"
+        ? "Preencha a contagem e a quantidade a pedir de cada produto."
+        : "Contagem de estoque e sugestão de pedido";
       sheetStockOpen();
       window.scrollTo(0, 0);
       return;
@@ -9542,9 +9552,57 @@ const SHEET_SUPPLIERS = {
   "Bebidas": ["Faccol", "Coca", "Ambev", "Mercado"]
 };
 
+const HORTIFRUTI_STOCK = {
+  Hortifruti: [
+    "Hortelã",
+    "Gengibre — kg",
+    "Laranja — saco",
+    "Limão — saco ou kg",
+    "Morango — bandeja",
+    "Abobrinha — kg",
+    "Chuchu — kg",
+    "Cenoura — kg",
+    "Banana prata — kg",
+    "Salsinha — maço",
+    "Alface americana",
+    "Alface roxa",
+    "Alface crespa",
+    "Rúcula",
+    "Tomate cereja — bandeja",
+    "Vagem americana",
+    "Cebola — kg",
+    "Ovo — bandeja",
+    "Batata especial — kg",
+    "Tomate — kg",
+    "Alho com casca — kg",
+    "Repolho branco — kg",
+    "Couve flor",
+    "Brócolis japonês",
+    "Brócolis comum",
+    "Pepino japonês — kg",
+    "Coentro — maço",
+    "Cebolinha — maço",
+    "Batata doce — kg",
+    "Mandioca — kg",
+    "Jiló — kg",
+    "Pepino — kg",
+    "Quiabo — kg",
+    "Beterraba — kg",
+    "Abóbora japonesa — kg"
+  ]
+};
+function sheetStockCatalog() {
+  return activeStockTab === "Hortifruti" ? HORTIFRUTI_STOCK : SHEET_STOCK;
+}
+function sheetStockCategory(category) {
+  return activeStockTab === "Hortifruti" ? "Contagem de Hortifruti" : category;
+}
+
 let sheetStockValues = {};
 let sheetStockDirty = false;
-function sheetStockDraftKey(date) { return "operatto_quote_draft_v1_" + (currentUserId || "local") + "_" + date; }
+let sheetStockLoadRequest = 0;
+let sheetStockLoadedDate = "";
+function sheetStockDraftKey(date) { return (activeStockTab === "Hortifruti" ? "operatto_hortifruti_draft_v1_" : "operatto_quote_draft_v1_") + (currentUserId || "local") + "_" + date; }
 function sheetStockSaveDraft(date) {
   if (!date) return;
   try { localStorage.setItem(sheetStockDraftKey(date), JSON.stringify({ values: sheetStockValues, updated_at: new Date().toISOString() })); } catch (_) {}
@@ -9555,28 +9613,36 @@ function sheetStockStatus(text, cls) {
   el.className = "sauce-status sim " + (cls || "");
 }
 async function sheetStockOpen() {
+  const request = ++sheetStockLoadRequest;
+  const catalog = sheetStockCatalog();
   const date = document.getElementById("sheetStockDate");
   date.max = localStamp(); if (!date.value || date.value > date.max) date.value = date.max;
+  const selectedDate = date.value;
+  sheetStockLoadedDate = selectedDate;
+  const isCurrent = () => request === sheetStockLoadRequest && catalog === sheetStockCatalog();
+  const saveBtn = document.getElementById("sheetStockSave");
+  saveBtn.disabled = true;
   sheetStockValues = {}; sheetStockDirty = false;
   let localDraftRestored = false;
-  const box = document.getElementById("sheetStockTable"); box.hidden = false; box.replaceChildren(mk("div", "loading", "Carregando cotação salva..."));
+  const box = document.getElementById("sheetStockTable"); box.hidden = false; box.replaceChildren(mk("div", "loading", "Carregando contagem salva..."));
   sheetStockStatus("Carregando contagens...", "hint");
   try {
-    const categories = Object.keys(SHEET_STOCK);
+    const categories = Object.keys(catalog);
     const results = isPlatformOwner && platformOwnerData && !isGerencialPersonalMode
       ? categories.map(category => {
-          const candidates = platformOwnerData.stock_quote_sessions.filter(row => row.count_date === date.value && row.category === category)
+          const candidates = platformOwnerData.stock_quote_sessions.filter(row => row.count_date === date.value && row.category === sheetStockCategory(category))
             .sort((a, b) => String(b.updated_at || b.created_at || "").localeCompare(String(a.updated_at || a.created_at || "")));
           return { data: candidates[0] ? { items: candidates[0].items } : null, error: null };
         })
       : await Promise.all(categories.map(category => supabaseClient.from("stock_quote_sessions").select("items")
-          .eq("user_id", currentUserId).eq("count_date", date.value).eq("category", category).maybeSingle()));
+          .eq("user_id", currentUserId).eq("count_date", date.value).eq("category", sheetStockCategory(category)).maybeSingle()));
+    if (!isCurrent()) return;
     results.forEach((result, i) => {
       if (result.error) throw result.error;
       const category = categories[i], savedItems = (result.data && Array.isArray(result.data.items) ? result.data.items : []);
       sheetStockValues[category] = {};
       const used = new Set();
-      SHEET_STOCK[category].forEach((product, index) => {
+      catalog[category].forEach((product, index) => {
         let itemIndex = savedItems.findIndex((item, j) => !used.has(j) && item.source_index === index && item.product === product);
         if (itemIndex < 0) itemIndex = savedItems.findIndex((item, j) => !used.has(j) && item.product === product);
         if (itemIndex < 0) itemIndex = savedItems.findIndex((item, j) => !used.has(j) && item.source_index === index && !item.product);
@@ -9589,18 +9655,20 @@ async function sheetStockOpen() {
     try { localDraft = JSON.parse(localStorage.getItem(sheetStockDraftKey(date.value)) || "null"); } catch (_) {}
     if (localDraft && localDraft.values) {
       Object.keys(localDraft.values).forEach(category => {
-        if (SHEET_STOCK[category] && localDraft.values[category]) sheetStockValues[category] = localDraft.values[category];
+        if (catalog[category] && localDraft.values[category]) sheetStockValues[category] = localDraft.values[category];
       });
       sheetStockDirty = true;
       localDraftRestored = true;
     }
   } catch (error) {
+    if (!isCurrent()) return;
     let localDraft = null;
     try { localDraft = JSON.parse(localStorage.getItem(sheetStockDraftKey(date.value)) || "null"); } catch (_) {}
     if (!localDraft || !localDraft.values) { sheetStockStatus("Falha ao carregar da nuvem: " + friendlyError(error), "negative"); return; }
     sheetStockValues = localDraft.values; sheetStockDirty = true;
     localDraftRestored = true;
   }
+  saveBtn.disabled = false;
   quoteCardsRender(box);
   sheetStockStatus(localDraftRestored ? "Rascunho recuperado neste aparelho. Salve para sincronizar com a nuvem." : "", localDraftRestored ? "warning" : "");
 }
@@ -9614,18 +9682,26 @@ function sheetStockParseCount(value, product, field) {
   return number;
 }
 async function sheetStockSave() {
+  const catalog = sheetStockCatalog();
 
   const date = document.getElementById("sheetStockDate").value;
-  const btn = document.getElementById("sheetStockSave"); btn.disabled = true; sheetStockStatus("Salvando...", "hint");
+  const btn = document.getElementById("sheetStockSave");
+  if (btn.disabled || date !== sheetStockLoadedDate) return;
+  const controls = ["sheetStockDate", "stockBackBtn"].map(id => document.getElementById(id));
+  const box = document.getElementById("sheetStockTable");
+  controls.forEach(control => { control.disabled = true; });
+  box.inert = true;
+  btn.disabled = true;
+  sheetStockStatus("Salvando...", "hint");
   try {
-    const payloads = Object.keys(SHEET_STOCK).map(category => {
+    const payloads = Object.keys(catalog).map(category => {
       const countFields = ["stock", "order"].concat((SHEET_SUPPLIERS[category] || []).map((_, i) => "supplier_" + i));
-      const items = SHEET_STOCK[category].map((product, source_index) => {
+      const items = catalog[category].map((product, source_index) => {
         const item = { ...((sheetStockValues[category] || {})[String(source_index)] || {}), product, source_index };
         countFields.forEach(field => { item[field] = sheetStockParseCount(item[field], product, field); });
         return item;
       });
-      return { user_id: currentUserId, count_date: date, category, employee: currentUser || "", items, updated_at: new Date().toISOString() };
+      return { user_id: currentUserId, count_date: date, category: sheetStockCategory(category), employee: currentUser || "", items, updated_at: new Date().toISOString() };
     });
     const { error } = await supabaseClient.from("stock_quote_sessions").upsert(payloads, { onConflict: "user_id,count_date,category" });
     if (error) throw error;
@@ -9633,16 +9709,18 @@ async function sheetStockSave() {
     try { localStorage.removeItem(sheetStockDraftKey(date)); } catch (_) {}
     sheetStockStatus("Contagem salva na nuvem.", "positive");
   } catch (error) { sheetStockSaveDraft(date); sheetStockStatus("A nuvem não confirmou o salvamento. O rascunho foi mantido neste aparelho. " + friendlyError(error), "negative"); }
+  controls.forEach(control => { control.disabled = false; });
+  box.inert = false;
   btn.disabled = false;
 }
-function quotePdfDrawTables(doc, groups, date, responsible) {
+function quotePdfDrawTables(doc, groups, date, responsible, hortifruti = false) {
   const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
   const margin = 24, gap = 12, colW = (pageW - margin * 2 - gap) / 2;
   const xs = [margin, margin + colW + gap], startY = 52, bottom = pageH - 22;
   let ys = [startY, startY], needsFreshPage = false;
   function drawHeader() {
     doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(25, 28, 32);
-    doc.text("COTA\u00c7\u00c3O", margin, 23);
+    doc.text(hortifruti ? "CONTAGEM DE HORTIFRUTI" : "COTA\u00c7\u00c3O", margin, 23);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(80, 84, 90);
     doc.text("Data: " + fmtDate(date) + "   |   Respons\u00e1vel: " + (responsible || ""), margin, 37);
   }
@@ -9658,7 +9736,7 @@ function quotePdfDrawTables(doc, groups, date, responsible) {
     }
     doc.setFont("helvetica", "bold"); doc.setFontSize(6.5); doc.setTextColor(25, 28, 32);
     doc.text(String(group.category).toUpperCase(), xs[col], ys[col] + 7);
-    const head = [["PRODUTOS", "ESTOQUE", "PEDIR"].concat(suppliers)];
+    const head = [["PRODUTOS", hortifruti ? "CONTAGEM" : "ESTOQUE", hortifruti ? "PEDIDO" : "PEDIR"].concat(suppliers)];
     const body = items.map(item => [item.product, quoteDisplay(item.stock), quoteDisplay(item.order), ...suppliers.map((_, i) => quoteDisplay(item["supplier_" + i]))]);
     const columnStyles = { 0: { cellWidth: 120 }, 1: { cellWidth: 34, halign: "center" }, 2: { cellWidth: 34, halign: "center" } };
     suppliers.forEach((_, i) => { columnStyles[i + 3] = { cellWidth: 26, halign: "center" }; });
@@ -9689,18 +9767,23 @@ function sheetStockPdf() {
   const doc = new JsPDF({ unit: "pt", format: "a4", orientation: "landscape" });
   if (typeof doc.autoTable !== "function") { alert("Biblioteca de tabelas do PDF indisponível. Recarregue o aplicativo e tente novamente."); return; }
   const date = document.getElementById("sheetStockDate").value;
-  const groups = Object.keys(SHEET_STOCK).map(category => ({
+  const catalog = sheetStockCatalog();
+  const hortifruti = catalog === HORTIFRUTI_STOCK;
+  const groups = Object.keys(catalog).map(category => ({
     category, suppliers: SHEET_SUPPLIERS[category] || [],
-    items: SHEET_STOCK[category].map((product, sourceIndex) => ({
+    items: catalog[category].map((product, sourceIndex) => ({
       ...(((sheetStockValues[category] || {})[String(sourceIndex)]) || {}),
       product, source_index: sourceIndex
     }))
   }));
-  quotePdfDrawTables(doc, groups, date, currentUser);
-  sharePdf(doc, "operatto_cotacao_" + date + ".pdf");
+  quotePdfDrawTables(doc, groups, date, currentUser, hortifruti);
+  sharePdf(doc, (hortifruti ? "operatto_hortifruti_" : "operatto_cotacao_") + date + ".pdf");
 }
-document.getElementById("sheetStockDate").addEventListener("change", () => {
-  if (sheetStockDirty && !confirm("Descartar alterações sem salvar e carregar outra data?")) return;
+document.getElementById("sheetStockDate").addEventListener("change", event => {
+  if (!event.target.value || (sheetStockDirty && !confirm("Descartar alterações sem salvar e carregar outra data?"))) {
+    event.target.value = sheetStockLoadedDate;
+    return;
+  }
   sheetStockDirty = false; sheetStockOpen();
 });
 document.getElementById("sheetStockSave").addEventListener("click", sheetStockSave);
@@ -10133,14 +10216,16 @@ const quoteProductIcons = {"Açucar Sachê 400 unid": "sachet", "Açucar Cristal
 const quoteIconPaths = {"sachet": "M5 3h14l-1 4 1 14H5L6 7zM5 7h14M5 18h14", "bag": "M7 3h10l-1 4 4 12q0 2-3 2H7q-3 0-3-2L8 7zM8 7h8", "bottle": "M9 2h6v5l3 4v10H6V11l3-4zM6 13h12", "jar": "M6 3h12v4H6zM7 7l-2 3v11h14V10l-2-3M5 13h14", "jug": "M6 3h8v4l4 3h3v7h-3v4H4V10l2-3zM17 11v5h2v-5", "fries": "M5 10l2 11h10l2-11zM7 10V3h3v7M12 10V2h3v8M17 10V5h3v5", "straw": "M5 21L16 4l4 2M8 22L19 6", "mushroom": "M3 12a9 9 0 0 1 18 0zM9 12v8h6v-8", "cup": "M5 3h14l-3 18H8zM5 6h14", "napkin": "M3 5h18v14H3zM3 19L15 5M15 5v14", "carton": "M6 7l3-5h7l3 5v14H6zM6 7h13M13 7v14", "butter": "M3 10l5-5h13v12l-5 4H3zM3 10h13l5-5M16 10v11", "tub": "M3 5h18v3H3zM5 8l2 13h10l2-13", "stir": "M5 21L18 3M8 21L21 3", "toothpick": "M4 20L20 4M5 16L16 5M8 21L21 8", "roll": "M6 3h12v18H6a4 4 0 0 1 0-8h12M6 3a5 5 0 0 0 0 10M6 7h1", "shaker": "M7 7h10l2 14H5zM8 7V3h8v4M10 4h.1M14 4h.1", "fork": "M5 3v7q3 4 6 0V3M8 3v18M18 3v18M18 3q-5 5 0 10", "spoon": "M12 12v9M8 7c0-7 8-7 8 0s-8 7-8 0", "pepper": "M17 5q-1-4 3-3M17 5Q23 12 5 21Q2 20 7 15Q9 6 17 5z", "wine": "M10 2h4v8l3 4v7H7v-7l3-4zM7 16h10", "coffee": "M3 7h14v8q-7 8-14 0zM17 8h3q4 5-3 6M3 21h17M7 4V2M12 4V2", "beans": "M5 5q8-5 8 3t-8 6q-5-4 0-9M14 13q7-5 7 3t-8 5q-4-4 1-8", "pasta": "M4 3q8 5 0 10t0 8M10 3q8 5 0 10t0 8M16 3q8 5 0 10t0 8", "tag": "M3 4h11l7 8-9 9-9-9zM7 8h.1", "tray": "M3 5h18l-2 14H5zM12 5v14M3 12h18", "shrimp": "M20 5Q8-2 4 9q-4 12 12 12l-3-5q-8 0-6-6t9-2zM7 5l4 4M4 10l4 2M5 16l5-2M16 5l4-3", "fish": "M3 12l5-5q7-5 13 5-6 10-13 5zM3 12L1 7v10zM17 11h.1", "steak": "M4 6q8-8 15 0t0 13Q8 24 3 15zM8 9q5-4 8 0t-1 6q-7 3-7-6", "chicken": "M8 14Q0 4 9 3t9 11l-5 3-3 4-3-2 3-4z", "seeds": "M5 6l2 3M12 3l2 3M18 8l2 3M8 14l2 3M15 17l2 3M3 18l2 2", "cheese": "M3 10l12-7 6 7v11H3zM3 10h18M8 14h1M16 17h1", "pastry": "M3 17Q12-5 21 17zM5 17l2-3M10 17l2-3M15 17l2-3", "nuts": "M7 3q7 1 5 8t-8 8Q0 9 7 3M16 6q9 3 4 12t-7-2", "bowl": "M3 10h18q-1 11-9 11T3 10zM5 6q3-4 6 0t6 0", "lemon": "M3 12Q3 4 12 4l3-2 2 4q9 6 1 13l-3 3-3-2Q3 20 3 12z", "passion": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 8h.1M15 8h.1M12 12h.1M8 16h.1M16 16h.1", "coconut": "M3 10h18q0 11-9 11T3 10zM3 10q9-8 18 0M10 8l4-6", "tomato": "M12 6Q2 2 2 13t10 8q10 2 10-8T12 6M12 6V2M7 4l5 2 5-2", "pumpkin": "M12 6Q2 2 2 13t10 8q10 2 10-8T12 6M12 6V2M12 6q-8 7 0 15M12 6q8 7 0 15", "banana": "M4 3q1 13 17 12l-1 4Q2 24 4 3z", "apple": "M12 7Q2 1 3 13t9 7q9 4 9-7T12 7M12 7q-1-5 4-5", "toast": "M5 21V9Q0 3 8 3h8q8 0 3 6v12zM8 11h8v7H8z", "pudding": "M7 5h10l4 14H3zM7 5q5-3 10 0M5 16h14", "strawberry": "M12 6Q1 2 4 13l8 9 8-9Q23 2 12 6M8 3l4 3 4-3M8 11h.1M15 11h.1M12 16h.1", "cake": "M3 10l12-7 6 7v11H3zM3 10h18M3 15h18", "cherry": "M7 11a5 5 0 1 0 0 10 5 5 0 0 0 0-10M17 11a5 5 0 1 0 0 10 5 5 0 0 0 0-10M7 11l5-9 5 9", "icecream": "M5 11a7 7 0 0 1 14 0zM5 11l7 11 7-11", "capsule": "M6 5h12l2 12H4zM3 17h18v3H3z", "pineapple": "M12 7q-9 0-8 8t8 7 8-7-8-8M12 7L7 2l5 2 5-2-5 5M6 11l12 8M18 11L6 19", "leaf": "M3 21Q2 3 21 3q0 19-18 18M3 21L16 8", "onion": "M12 3v4Q1 10 4 17t8 5 8-5Q23 10 12 7M12 7q-8 9 0 15M12 7q8 9 0 15", "ginger": "M3 10l5-2 1-5 5 1v5l6-2 2 5-6 3 2 5-5 2-4-6-5 1z", "egg": "M12 2q-7 2-8 13a8 8 0 0 0 16 0Q19 4 12 2z", "potato": "M3 9q4-9 13-5t5 12q-5 8-14 4T3 9M8 8h.1M16 13h.1", "orange": "M12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 4l4-3M7 10h.1M15 15h.1", "garlic": "M12 3v5Q1 10 4 18t8 3 8-3Q23 10 12 8M12 8v13M8 10q-4 6 0 10M16 10q4 6 0 10", "cabbage": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M4 7q8 0 8 8M20 7q-8 0-8 8", "zucchini": "M4 19Q1 15 13 4q5-4 8 1T9 21zM15 4l5-2", "broccoli": "M9 13v8h6v-8M4 12a4 4 0 0 1 1-7 4 4 0 0 1 7-2 4 4 0 0 1 7 2 4 4 0 0 1 1 7z", "pear": "M12 3q4 0 4 7 8 8 2 11H6q-6-3 2-11 0-7 4-7z", "carrot": "M16 7L3 21 8 4zM13 6l2-5M16 7l6-4M8 10l4 2", "cucumber": "M4 20q-5-5 7-15t10 1Q12 24 4 20zM8 15h.1M13 10h.1M17 6h.1", "eggplant": "M15 5q-2 8-10 9t-2 7q12 5 18-12zM15 5l4-3 3 5-3 3", "can": "M6 3h12l1 3v15H5V6zM5 6h14M5 18h14M10 4h4", "beer": "M9 2h6v7l3 4v8H6v-8l3-4zM6 14h12M6 18h12", "water": "M9 2h6v4l3 4v11H6V10l3-4zM6 13q3-3 6 0t6 0", "mug": "M3 5h14v16H3zM17 8h4v9h-4M7 8v10M12 8v10", "liquor": "M9 2h6v6l5 4v9H4v-9l5-4zM7 14h10v4H7z", "mango": "M5 5q12-8 16 5t-9 12Q1 20 5 5zM14 4l4-3", "cylinder": "M9 2h6v4l4 4v11H5V10l4-4zM9 6h6M12 2V1", "pump": "M9 3h8M12 3v5M7 8h10l2 13H5zM8 13h8", "spray": "M9 7V3h10v4h-5v3l4 4v7H6v-7l4-4V7zM19 3l3 1", "tape": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "sponge": "M3 7q0-3 3-3h12q3 0 3 3v13H3zM3 11h18M7 15h.1M16 16h.1", "lighter": "M8 3h8v6H8zM7 9h10v12H7zM12 3V1", "glove": "M6 21L3 12q0-3 3-1l2 3V4q2-3 3 0v7V2q2-2 3 0v9V4q2-2 3 0v8V7q3-2 3 1v8l-3 5z", "mask": "M4 8h16v9l-8 4-8-4zM4 9Q0 4 1 13l3 3M20 9q4-5 3 4l-3 3M7 12h10M7 15h10", "pen": "M3 21l2-6L17 3l4 4L9 19zM14 6l4 4", "notebook": "M5 3h15v18H5zM3 6h4M3 11h4M3 16h4M10 8h6M10 12h6", "cap": "M3 15q-2-11 9-12t9 12zM3 15h18v4H3z", "trash": "M7 3h10l-2 4 5 12q0 2-3 2H7q-3 0-3-2L9 7zM9 7h6", "bonbon": "M3 6l5 2q4-4 8 0l5-2v12l-5-2q-4 4-8 0l-5 2z", "cone": "M5 10a7 7 0 0 1 14 0zM5 10l7 12 7-12M8 13l7 4M16 13l-6 4", "popsicle": "M7 5a5 5 0 0 1 10 0v11H7zM11 16v6h2v-6"};
 function quoteProductIcon(name){const type=quoteProductIcons[name]; const path=quoteIconPaths[type]||quoteIconPaths.bag; return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;}
 function quoteCardsRender(box){
- const all=Object.entries(SHEET_STOCK).flatMap(([category,items])=>items.map((product,index)=>({category,product,index}))); let category='', query='', visible=[], pos=0, busy=false;
+ const catalog = sheetStockCatalog();
+ const hortifruti = catalog === HORTIFRUTI_STOCK;
+ const all=Object.entries(catalog).flatMap(([category,items])=>items.map((product,index)=>({category,product,index}))); let category='', query='', visible=[], pos=0, busy=false;
  const make=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls||'';if(txt!=null)e.textContent=txt;return e};
  box.replaceChildren(); const summary=make('div','q-summary'), ring=make('div','q-ring'), percent=make('strong'), info=make('div','q-summary-text'), progress=make('div'), total=make('div','q-stat'), done=make('div','q-stat'), doneNum=make('strong');ring.append(percent);info.append(make('strong','','Progresso da contagem'),progress);total.append(make('span','','Total de itens'),make('strong','',all.length));done.append(make('span','','Concluídos'),doneNum);summary.append(ring,info,total,done);box.append(summary);
  const filters=make('div','q-filters'), search=make('input','q-search'), list=make('div','q-list'), nav=make('div','q-nav'), prev=make('button','','‹'), counter=make('span'), next=make('button','','›'), save=make('button','q-next','Salvar e avançar');search.placeholder='Buscar produto...';search.type='search';search.setAttribute('aria-label','Buscar produto');[prev,next,save].forEach(b=>b.type='button');prev.setAttribute('aria-label','Produto anterior');next.setAttribute('aria-label','Próximo produto');nav.append(prev,counter,next,save);box.append(filters,search,list,nav);
  function update(){const n=all.filter(r=>{const v=sheetStockValues[r.category]?.[String(r.index)]?.stock;try{return sheetStockParseCount(v,r.product,'estoque')!==null}catch{return false}}).length;const pct=all.length?Math.round(n/all.length*100):0;percent.textContent=pct+'%';ring.style.setProperty('--pct',pct+'%');progress.textContent=n+' de '+all.length+' produtos';doneNum.textContent=n;}
  function select(i,scroll=false){pos=Math.max(0,Math.min(i,visible.length-1));const cards=[...list.children];cards.forEach((c,j)=>c.classList.toggle('active',j===pos));counter.textContent=visible.length?(pos+1)+' de '+visible.length:'0 de 0';prev.disabled=busy||pos===0;next.disabled=busy||pos>=visible.length-1;save.disabled=busy||!visible.length;save.textContent=pos===visible.length-1?'Salvar contagem':'Salvar e avançar';if(scroll&&cards[pos]){cards[pos].classList.remove('q-flash');void cards[pos].offsetWidth;cards[pos].classList.add('q-flash');cards[pos].scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});cards[pos].querySelector('input')?.focus({preventScroll:true});}}
- function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[['stock','Estoque'],['order','Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
- ['',...Object.keys(SHEET_STOCK)].forEach(c=>{const b=make('button',c?'':'active',c||'Todos');b.type='button';b.onclick=()=>{category=c;[...filters.children].forEach(x=>x.classList.toggle('active',x===b));render()};filters.append(b)});search.oninput=()=>{query=search.value.trim().toLocaleLowerCase('pt-BR');render()};prev.onclick=()=>select(pos-1,true);next.onclick=()=>select(pos+1,true);save.onclick=async()=>{if(busy)return;const r=visible[pos];if(!r)return;try{if(sheetStockParseCount(sheetStockValues[r.category]?.[String(r.index)]?.stock,r.product,'estoque')===null){sheetStockStatus('Informe o estoque, inclusive zero, antes de avançar.','warning');list.children[pos]?.querySelector('input')?.focus();return}}catch(e){sheetStockStatus(e.message,'negative');return}busy=true;select(pos);try{await sheetStockSave();if(!sheetStockDirty&&pos<visible.length-1)select(pos+1,true)}finally{busy=false;select(pos);update()}};render();
+ function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[['stock',hortifruti?'Contagem':'Estoque'],['order',hortifruti?'Pedido':'Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
+ (hortifruti ? [] : ['',...Object.keys(catalog)]).forEach(c=>{const b=make('button',c?'':'active',c||'Todos');b.type='button';b.onclick=()=>{category=c;[...filters.children].forEach(x=>x.classList.toggle('active',x===b));render()};filters.append(b)});search.oninput=()=>{query=search.value.trim().toLocaleLowerCase('pt-BR');render()};prev.onclick=()=>select(pos-1,true);next.onclick=()=>select(pos+1,true);save.onclick=async()=>{if(busy)return;const r=visible[pos];if(!r)return;try{if(sheetStockParseCount(sheetStockValues[r.category]?.[String(r.index)]?.stock,r.product,'estoque')===null){sheetStockStatus(hortifruti ? 'Informe a contagem, inclusive zero, antes de avançar.' : 'Informe o estoque, inclusive zero, antes de avançar.', 'warning');list.children[pos]?.querySelector('input')?.focus();return}}catch(e){sheetStockStatus(e.message,'negative');return}busy=true;select(pos);try{await sheetStockSave();if(!sheetStockDirty&&pos<visible.length-1)select(pos+1,true)}finally{busy=false;select(pos);update()}};render();
 }
 </script>
 </body>
