@@ -169,7 +169,18 @@
     .count-chart-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
     .count-chart-svg { width: 100%; height: auto; display: block; }
     .count-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 12px; margin: 10px 0; }
-    .count-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .count-chart-legend button { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 12px; }
+    .count-chart-legend button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+    .count-chart-legend button[aria-pressed="false"] .count-chart-dot { background: var(--muted) !important; }
+    .count-chart-selection { display: grid; gap: 8px; margin: 12px 0; padding: 10px; border: 1px solid var(--border); border-radius: 9px; }
+    .count-chart-selection label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+    .count-chart-selection select, .count-chart-ranking-filter select { width: auto; max-width: 100%; }
+    .count-chart-selection p { margin: 0; font-size: 13px; color: var(--text); }
+    .count-chart-guide { margin: 0 0 8px; font-size: 12px; }
+    .count-chart-hit { cursor: pointer; fill: transparent; touch-action: pan-x pan-y; }
+    .count-chart-hit:hover { fill: #98c6fa12; }
+    .count-chart-hit.is-selected { fill: #98c6fa21; stroke: #98c6fa98; }
+    .count-chart-ranking-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .count-chart-dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
     .count-chart-data { font-size: 13px; }
     .count-chart-data summary { cursor: pointer; color: var(--text); margin: 10px 0; }
@@ -6674,20 +6685,31 @@ progress { accent-color:var(--accent); }
       card.append(mk("p", "hint", "Nenhum registro salvo no período."));
       return;
     }
+    const hiddenSeries = new Set();
     const legend = mk("div", "count-chart-legend");
-    series.forEach(({ label, color }) => {
-      const entry = mk("span"), dot = mk("i", "count-chart-dot");
-      dot.style.background = color;
-      entry.append(dot, document.createTextNode(label));
-      legend.append(entry);
+    legend.setAttribute("role", "group");
+    legend.setAttribute("aria-label", "Indicadores de " + title);
+    const selection = mk("div", "count-chart-selection");
+    const dateLabel = mk("label", "", "Data selecionada");
+    const dateSelect = mk("select");
+    dateSelect.setAttribute("aria-label", "Data selecionada");
+    const dateValues = mk("p");
+    dateValues.setAttribute("role", "status");
+    rows.forEach(({ date }) => {
+      const option = mk("option", "", fmtDate(date));
+      option.value = date;
+      dateSelect.append(option);
     });
-    card.append(metrics, legend);
+    dateSelect.value = rows.at(-1).date;
+    dateLabel.append(dateSelect);
+    selection.append(dateLabel, dateValues);
+    card.append(metrics);
+    card.append(mk("p", "hint count-chart-guide", "Toque no gráfico ou escolha uma data. Use a legenda para mostrar ou ocultar indicadores."), legend);
 
     const height = 200, left = 52, right = 14, top = 16, bottom = 36;
     const width = Math.max(390, left + right + rows.length * 42);
     const plotHeight = height - top - bottom, baseline = top + plotHeight;
     const groupWidth = (width - left - right) / rows.length;
-    const barWidth = Math.min(23, (groupWidth - 10) / series.length - 3);
     const max = Math.max(1, ...rows.flatMap(row => series.map(({ key }) => row[key] || 0)));
     const step = Math.max(1, Math.ceil(max / 4));
     const ceiling = Math.ceil(max / step) * step;
@@ -6707,21 +6729,74 @@ progress { accent-color:var(--accent); }
         shape("text", { x: left - 7, y: y + 4, fill: "var(--muted)", "font-size": 11, "text-anchor": "end" }, chartNumber(tick))
       );
     }
-    rows.forEach((row, index) => {
-      const center = left + groupWidth * (index + 0.5);
-      const day = row.date.slice(5, 10).split("-").reverse().join("/");
-      svg.append(shape("text", { x: center, y: height - 13, fill: "var(--text)", "font-size": 11, "text-anchor": "middle" }, day));
-      series.forEach(({ key, label, color }, i) => {
-        const value = row[key] || 0;
-        const h = plotHeight * value / ceiling;
-        const x = center + (i - (series.length - 1) / 2) * (barWidth + 3) - barWidth / 2;
-        const mark = value
-          ? shape("rect", { x, y: baseline - h, width: barWidth, height: h, rx: Math.min(4, h / 2), fill: color })
-          : shape("line", { x1: x, x2: x + barWidth, y1: baseline, y2: baseline, stroke: color, "stroke-width": 2 });
-        mark.append(shape("title", {}, fmtDate(row.date) + " · " + label + " — " + chartNumber(value)));
-        svg.append(mark);
+    const plot = shape("g", {});
+    svg.append(plot);
+    let hits = [];
+    function updateSelection(reveal = false) {
+      const row = rows[dateSelect.selectedIndex];
+      if (!row) return;
+      hits.forEach(hit => hit.classList.toggle("is-selected", hit.dataset.date === row.date));
+      const shown = series.filter(item => !hiddenSeries.has(item.key));
+      dateValues.textContent = shown.length
+        ? shown.map(({ key, label }) => label + " — " + chartNumber(row[key] || 0)).join(" · ")
+        : "Selecione um indicador na legenda para ver os valores.";
+      if (reveal) {
+        const hit = hits[dateSelect.selectedIndex]?.getBoundingClientRect();
+        const viewport = scroll.getBoundingClientRect();
+        if (hit && (hit.left < viewport.left || hit.right > viewport.right)) {
+          scroll.scrollLeft += hit.left - viewport.left - (viewport.width - hit.width) / 2;
+        }
+      }
+    }
+    function drawSeries() {
+      plot.replaceChildren();
+      hits = [];
+      const shown = series.filter(item => !hiddenSeries.has(item.key));
+      const barWidth = Math.min(23, (groupWidth - 10) / Math.max(1, shown.length) - 3);
+      rows.forEach((row, index) => {
+        const center = left + groupWidth * (index + 0.5);
+        const day = row.date.slice(5, 10).split("-").reverse().join("/");
+        plot.append(shape("text", { x: center, y: height - 13, fill: "var(--text)", "font-size": 11, "text-anchor": "middle" }, day));
+        shown.forEach(({ key, label, color }, i) => {
+          const value = row[key] || 0;
+          const h = plotHeight * value / ceiling;
+          const x = center + (i - (shown.length - 1) / 2) * (barWidth + 3) - barWidth / 2;
+          const mark = value
+            ? shape("rect", { x, y: baseline - h, width: barWidth, height: h, rx: Math.min(4, h / 2), fill: color })
+            : shape("line", { x1: x, x2: x + barWidth, y1: baseline, y2: baseline, stroke: color, "stroke-width": 2 });
+          mark.append(shape("title", {}, fmtDate(row.date) + " · " + label + " — " + chartNumber(value)));
+          plot.append(mark);
+        });
+        const hit = shape("rect", { x: center - groupWidth / 2, y: top,
+          width: groupWidth, height: height - top - 4, rx: 4, class: "count-chart-hit" });
+        hit.dataset.date = row.date;
+        hit.append(shape("title", {}, fmtDate(row.date) + " · " +
+          shown.map(({ key, label }) => label + " — " + chartNumber(row[key] || 0)).join(" · ")));
+        hit.addEventListener("click", () => {
+          dateSelect.value = row.date;
+          updateSelection();
+        });
+        hits.push(hit);
+        plot.append(hit);
       });
+      updateSelection();
+    }
+    series.forEach(({ key, label, color }) => {
+      const button = mk("button"), dot = mk("i", "count-chart-dot");
+      button.type = "button";
+      button.setAttribute("aria-pressed", "true");
+      dot.style.background = color;
+      dot.setAttribute("aria-hidden", "true");
+      button.append(dot, document.createTextNode(label));
+      button.addEventListener("click", () => {
+        if (hiddenSeries.has(key)) hiddenSeries.delete(key);
+        else hiddenSeries.add(key);
+        button.setAttribute("aria-pressed", String(!hiddenSeries.has(key)));
+        drawSeries();
+      });
+      legend.append(button);
     });
+    dateSelect.addEventListener("change", () => updateSelection(true));
     const scroll = mk("div", "count-chart-scroll");
     scroll.tabIndex = 0;
     scroll.setAttribute("aria-label", title + " por data");
@@ -6737,7 +6812,9 @@ progress { accent-color:var(--accent); }
     const wrap = mk("div", "table-wrap");
     wrap.append(table);
     details.append(mk("summary", "", "Ver valores por data"), wrap);
-    card.append(scroll, details);
+    card.append(scroll, selection, details);
+    drawSeries();
+    updateSelection(true);
   }
 
   function renderChecklistChart(name) {
@@ -6869,25 +6946,38 @@ progress { accent-color:var(--accent); }
     if (!rankingRows.length) { section.appendChild(mk("div", "hint", "Sem dados de vendas preenchidos para calcular o ranking.")); parent.appendChild(section); return; }
     const ranked = rankingRows.filter(row => row.salesEntries > 0).sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name, "pt-BR"));
     if (!ranked.length) { section.appendChild(mk("div", "hint", "Nenhuma venda foi informada nas contagens salvas.")); parent.appendChild(section); return; }
-    const top = ranked.slice(0, 5), bottom = ranked.slice(-5).reverse(), entries = [], seen = new Set();
-    top.forEach(row => { if (!seen.has(row.name)) { entries.push({ ...row, rankType: "top" }); seen.add(row.name); } });
-    bottom.forEach(row => { if (!seen.has(row.name)) { entries.push({ ...row, rankType: "bottom" }); seen.add(row.name); } });
-    const ranking = mk("ul", "count-chart-ranking");
-    const max = Math.max(1, ...entries.map(row => row.sales));
-    entries.forEach(row => {
-      const item = mk("li");
-      const label = mk("div", "count-chart-rank-label");
-      label.append(mk("span", "", row.name), mk("strong", "", chartNumber(row.sales)));
-      const track = mk("span", "count-chart-track");
-      track.setAttribute("aria-hidden", "true");
-      const fill = mk("span", "count-chart-fill");
-      fill.style.width = (100 * row.sales / max) + "%";
-      fill.style.background = row.rankType === "top" ? "#74d4bd" : "#f0bb70";
-      track.append(fill);
-      item.append(label, track);
-      ranking.append(item);
+    const filter = mk("label", "count-chart-ranking-filter", "Exibir");
+    const view = mk("select");
+    view.setAttribute("aria-label", "Exibir");
+    ["5 mais vendidos", "5 menos vendidos", "Todos os molhos"].forEach((label, index) => {
+      const option = mk("option", "", label);
+      option.value = index;
+      view.append(option);
     });
-    section.appendChild(ranking);
+    filter.append(view);
+    const ranking = mk("ul", "count-chart-ranking");
+    const max = Math.max(1, ranked[0].sales);
+    function showRanking() {
+      const index = view.selectedIndex;
+      const entries = index === 0 ? ranked.slice(0, 5) : index === 1 ? ranked.slice(-5).reverse() : ranked;
+      ranking.replaceChildren();
+      entries.forEach(row => {
+        const item = mk("li");
+        const label = mk("div", "count-chart-rank-label");
+        label.append(mk("span", "", row.name), mk("strong", "", chartNumber(row.sales)));
+        const track = mk("span", "count-chart-track");
+        track.setAttribute("aria-hidden", "true");
+        const fill = mk("span", "count-chart-fill");
+        fill.style.width = (100 * row.sales / max) + "%";
+        fill.style.background = index === 1 ? "#f0bb70" : "#74d4bd";
+        track.append(fill);
+        item.append(label, track);
+        ranking.append(item);
+      });
+    }
+    view.addEventListener("change", showRanking);
+    showRanking();
+    section.append(filter, ranking);
     const button = document.createElement("button"); button.type = "button"; button.className = "btn-edit"; button.style.marginTop = "8px"; button.textContent = "Gerar PDF do Dashboard"; button.addEventListener("click", generateDashCountsPdf); section.appendChild(button);
     parent.appendChild(section);
   }
