@@ -160,16 +160,27 @@
     .number { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
     .count-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 4px 0 16px; }
-    .count-chart-card { min-width: 0; background: linear-gradient(145deg, #242a31, #1d2025); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
-    .count-chart-card h3 { margin: 0; font: 700 15px "Manrope", sans-serif; }
-    .count-chart-subtitle { color: var(--muted); font-size: 11px; margin: 4px 0 12px; }
-    .count-chart-kpis { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-    .count-chart-kpi { background: #171b20; border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px; font-size: 11px; color: var(--muted); }
-    .count-chart-kpi strong { color: var(--text); font-size: 14px; margin-right: 4px; }
-    .count-chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
-    .count-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 10px; margin-top: 4px; }
+    .count-chart-card { min-width: 0; border: 1px solid var(--border); border-radius: 14px; padding: clamp(12px, 3vw, 22px); background: var(--surface); }
+    .count-chart-card h3 { margin: 0; font: 750 17px Manrope, sans-serif; }
+    .count-chart-subtitle { color: var(--muted); font-size: 13px; margin: 5px 0 14px; }
+    .count-chart-kpis { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+    .count-chart-kpi { display: grid; flex: 1 1 110px; gap: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px; font-size: 12px; color: var(--muted); }
+    .count-chart-kpi strong { color: var(--text); font-size: 21px; font-variant-numeric: tabular-nums; }
+    .count-chart-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
+    .count-chart-svg { width: 100%; height: auto; display: block; }
+    .count-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 12px; margin: 10px 0; }
     .count-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
-    .count-chart-dot { width: 8px; height: 8px; border-radius: 3px; display: inline-block; }
+    .count-chart-dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+    .count-chart-data { font-size: 13px; }
+    .count-chart-data summary { cursor: pointer; color: var(--text); margin: 10px 0; }
+    .count-chart-ranking { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
+    .count-chart-ranking li { display: grid; gap: 4px; font-size: 12px; }
+    .count-chart-rank-label { display: flex; justify-content: space-between; gap: 8px; }
+    .count-chart-track { display: block; background: var(--bg); border-radius: 5px; height: 8px; overflow: hidden; }
+    .count-chart-fill { display: block; height: 100%; border-radius: inherit; }
+    .checklist-chart { margin: 12px 0 18px; }
+    .checklist-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .checklist-chart-controls select { width: auto; }
     .section h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
     .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 30px; }
     .card-label { font-size: 12px; color: var(--muted); }
@@ -1214,6 +1225,7 @@ progress { accent-color:var(--accent); }
   <h2 id="checklistOpenTitle"></h2>
   <p id="checklistLocationWarning" class="sim warning" role="status" hidden></p>
   <p>Preencha o checklist e salve.</p>
+  <section id="checklistChart" class="checklist-chart" aria-label="Gráfico do checklist"></section>
 
   <div class="tab-panel" id="tab-temperatura" role="tabpanel">
 
@@ -5986,6 +5998,7 @@ progress { accent-color:var(--accent); }
     document.getElementById("gerencialHome").hidden = true;
     const view = document.getElementById("checklistOpenView");
     view.hidden = false;
+    renderChecklistChart(name);
     watchChecklistLocation();
     view.classList.remove("enter");
     void view.offsetWidth;
@@ -6644,35 +6657,208 @@ progress { accent-color:var(--accent); }
     return Number.isFinite(number) && number >= 0 ? number : null;
   }
 
-  function renderCountTrendChart(parent, title, subtitle, rows, series, kpis) {
-    const card = parent; card.className = "count-chart-card"; card.replaceChildren();
-    const heading = document.createElement("h3"); heading.textContent = title;
-    const sub = document.createElement("div"); sub.className = "count-chart-subtitle"; sub.textContent = subtitle;
-    card.append(heading, sub);
-    const metrics = document.createElement("div"); metrics.className = "count-chart-kpis";
-    kpis.forEach(metric => { const chip = document.createElement("span"); chip.className = "count-chart-kpi"; const strong = document.createElement("strong"); strong.textContent = metric.value; chip.append(strong, document.createTextNode(metric.label)); metrics.appendChild(chip); });
-    card.appendChild(metrics);
-    if (!rows.length) { card.appendChild(mk("div", "hint", "Ainda não há contagens salvas para montar este gráfico.")); return; }
-    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-    const width = 560, height = 196, left = 34, right = 12, top = 12, bottom = 32, plotH = height - top - bottom;
-    svg.setAttribute("viewBox", `0 0 ${width} ${height}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", title + " — últimos " + rows.length + " registros"); svg.classList.add("count-chart-svg");
-    const maxValue = Math.max(1, ...rows.flatMap(row => series.map(s => Number(row[s.key]) || 0)));
-    [0, 0.5, 1].forEach(fraction => { const y = top + plotH * (1 - fraction), line = document.createElementNS(ns, "line"); line.setAttribute("x1", left); line.setAttribute("x2", width - right); line.setAttribute("y1", y); line.setAttribute("y2", y); line.setAttribute("stroke", "#343a42"); line.setAttribute("stroke-width", "1"); svg.appendChild(line); });
-    const groupW = (width - left - right) / rows.length, barGap = 3, barW = Math.min(20, (groupW - 14) / series.length);
-    rows.forEach((row, index) => {
-      const center = left + groupW * (index + 0.5);
-      series.forEach((item, seriesIndex) => {
-        const value = Number(row[item.key]) || 0, barH = value ? Math.max(2, plotH * value / maxValue) : 0;
-        const rect = document.createElementNS(ns, "rect"); rect.setAttribute("x", center + (seriesIndex - (series.length - 1) / 2) * (barW + barGap) - barW / 2); rect.setAttribute("y", top + plotH - barH); rect.setAttribute("width", barW); rect.setAttribute("height", barH); rect.setAttribute("rx", "4"); rect.setAttribute("fill", item.color);
-        const tip = document.createElementNS(ns, "title"); tip.textContent = row.label + " · " + item.label + ": " + value; rect.appendChild(tip); svg.appendChild(rect);
-        if (value) { const text = document.createElementNS(ns, "text"); text.setAttribute("x", Number(rect.getAttribute("x")) + barW / 2); text.setAttribute("y", top + plotH - barH - 4); text.setAttribute("text-anchor", "middle"); text.setAttribute("fill", "#d9dee4"); text.setAttribute("font-size", "9"); text.textContent = value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }); svg.appendChild(text); }
-      });
-      const label = document.createElementNS(ns, "text"); label.setAttribute("x", center); label.setAttribute("y", height - 9); label.setAttribute("text-anchor", "middle"); label.setAttribute("fill", "#9298a2"); label.setAttribute("font-size", "9"); label.textContent = row.label; svg.appendChild(label);
+  function chartNumber(value) {
+    return value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  }
+
+  function renderCountTrendChart(card, title, subtitle, rows, series, kpis) {
+    card.classList.add("count-chart-card");
+    const metrics = mk("div", "count-chart-kpis");
+    kpis.forEach(({ value, label }) => {
+      const metric = mk("div", "count-chart-kpi");
+      metric.append(mk("strong", "", String(value)), mk("span", "", label));
+      metrics.append(metric);
     });
-    card.appendChild(svg);
-    const legend = document.createElement("div"); legend.className = "count-chart-legend";
-    series.forEach(item => { const entry = document.createElement("span"), dot = document.createElement("i"); dot.className = "count-chart-dot"; dot.style.background = item.color; entry.append(dot, document.createTextNode(item.label)); legend.appendChild(entry); });
-    card.appendChild(legend);
+    card.replaceChildren(mk("h3", "", title), mk("p", "count-chart-subtitle", subtitle));
+    if (!rows.length) {
+      card.append(mk("p", "hint", "Nenhum registro salvo no período."));
+      return;
+    }
+    const legend = mk("div", "count-chart-legend");
+    series.forEach(({ label, color }) => {
+      const entry = mk("span"), dot = mk("i", "count-chart-dot");
+      dot.style.background = color;
+      entry.append(dot, document.createTextNode(label));
+      legend.append(entry);
+    });
+    card.append(metrics, legend);
+
+    const height = 200, left = 52, right = 14, top = 16, bottom = 36;
+    const width = Math.max(390, left + right + rows.length * 42);
+    const plotHeight = height - top - bottom, baseline = top + plotHeight;
+    const groupWidth = (width - left - right) / rows.length;
+    const barWidth = Math.min(23, (groupWidth - 10) / series.length - 3);
+    const max = Math.max(1, ...rows.flatMap(row => series.map(({ key }) => row[key] || 0)));
+    const step = Math.max(1, Math.ceil(max / 4));
+    const ceiling = Math.ceil(max / step) * step;
+    const ns = "http://www.w3.org/2000/svg";
+    function shape(tag, attributes, value) {
+      const node = document.createElementNS(ns, tag);
+      Object.entries(attributes).forEach(([key, val]) => node.setAttribute(key, val));
+      if (value !== undefined) node.textContent = value;
+      return node;
+    }
+    const svg = shape("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": title + " por data", class: "count-chart-svg" });
+    svg.style.minWidth = (rows.length * 42 + left + right) + "px";
+    for (let tick = 0; tick <= ceiling; tick += step) {
+      const y = baseline - plotHeight * tick / ceiling;
+      svg.append(
+        shape("line", { x1: left, x2: width - right, y1: y, y2: y, stroke: "var(--border)" }),
+        shape("text", { x: left - 7, y: y + 4, fill: "var(--muted)", "font-size": 11, "text-anchor": "end" }, chartNumber(tick))
+      );
+    }
+    rows.forEach((row, index) => {
+      const center = left + groupWidth * (index + 0.5);
+      const day = row.date.slice(5, 10).split("-").reverse().join("/");
+      svg.append(shape("text", { x: center, y: height - 13, fill: "var(--text)", "font-size": 11, "text-anchor": "middle" }, day));
+      series.forEach(({ key, label, color }, i) => {
+        const value = row[key] || 0;
+        const h = plotHeight * value / ceiling;
+        const x = center + (i - (series.length - 1) / 2) * (barWidth + 3) - barWidth / 2;
+        const mark = value
+          ? shape("rect", { x, y: baseline - h, width: barWidth, height: h, rx: Math.min(4, h / 2), fill: color })
+          : shape("line", { x1: x, x2: x + barWidth, y1: baseline, y2: baseline, stroke: color, "stroke-width": 2 });
+        mark.append(shape("title", {}, fmtDate(row.date) + " · " + label + " — " + chartNumber(value)));
+        svg.append(mark);
+      });
+    });
+    const scroll = mk("div", "count-chart-scroll");
+    scroll.tabIndex = 0;
+    scroll.setAttribute("aria-label", title + " por data");
+    scroll.append(svg);
+
+    const details = mk("details", "count-chart-data");
+    const table = mk("table", "dash-table"), head = table.createTHead().insertRow(), body = table.createTBody();
+    ["Data", ...series.map(item => item.label)].forEach(label => head.append(mk("th", "", label)));
+    rows.forEach(row => {
+      const tr = body.insertRow();
+      [fmtDate(row.date), ...series.map(({ key }) => chartNumber(row[key] || 0))].forEach(value => tr.append(mk("td", "", value)));
+    });
+    const wrap = mk("div", "table-wrap");
+    wrap.append(table);
+    details.append(mk("summary", "", "Ver valores por data"), wrap);
+    card.append(scroll, details);
+  }
+
+  function renderChecklistChart(name) {
+    const root = document.getElementById("checklistChart");
+    const filters = mk("div", "checklist-chart-controls");
+    const period = mk("select"), refresh = mk("button", "btn-edit", "Atualizar gráfico");
+    period.id = "checklistChartPeriod";
+    const label = mk("label", "", "Período do gráfico");
+    label.htmlFor = period.id;
+    [7, 30].forEach(days => {
+      const option = mk("option", "", "Últimos " + days + " dias");
+      option.value = days;
+      period.append(option);
+    });
+    refresh.type = "button";
+    filters.append(label, period, refresh);
+    const card = mk("div", "count-chart-card");
+    card.setAttribute("aria-live", "polite");
+    root.replaceChildren(filters, card);
+
+    const green = "#74d4bd", red = "#f2a29d", gold = "#f0bb70", blue = "#98c6fa";
+    const tally = (items, value) => Array.isArray(items) ? items.filter(item => item === value).length : 0;
+    const statusSeries = [{ key: "ok", label: "Conformes", color: green }, { key: "bad", label: "Não conformes", color: red }];
+    const records = [{ key: "total", label: "Registros salvos", color: blue }];
+    const sources = {
+      limpeza: ["cleaning_checklists", "log_date", statusSeries, row => ({ ok: tally(row.items, "C"), bad: tally(row.items, "NC") })],
+      cozimento: ["cooking_records", "log_date", statusSeries, row => ({ ok: Number(row.status === "C"), bad: Number(row.status === "NC") })],
+      gordura: ["grease_trap_cleanings", "cleaning_date", statusSeries, row => ({ ok: tally(row.checks, "C"), bad: tally(row.checks, "NC") })],
+      temperatura: ["equipment_temperature_monthly", "reading_date", [{ key: "total", label: "Aferições registradas", color: blue }], () => ({ total: 1 })],
+      oleo: ["oil_checks", "log_date",
+        [{ key: "total", label: "Fritadeiras avaliadas", color: blue }, { key: "changes", label: "Trocas registradas", color: gold }],
+        row => ({ total: 1, changes: Number(row.oil_change === true) })],
+      manutencao: ["preventive_maintenance_logs", "record_date",
+        [{ key: "preventive", label: "Preventivas", color: blue }, { key: "corrective", label: "Corretivas", color: gold }],
+        row => ({ preventive: tally(row.entries?.map(entry => entry?.service), "Preventivo"), corrective: tally(row.entries?.map(entry => entry?.service), "Corretivo") })],
+      recebimento: ["raw_material_receipts", "receipt_date",
+        [{ key: "received", label: "Produtos recebidos", color: green }, { key: "returned", label: "Produtos devolvidos", color: red }],
+        row => ({ received: tally(row.items?.map(item => item?.action), "Recebido"), returned: tally(row.items?.map(item => item?.action), "Devolvido") })]
+    };
+    const sheetStatus = ["abertura", "fechamento_casa", "producao", "salao", "copa"].includes(name);
+    const [table, dateField, series, measure] = sources[name] || [
+      "spreadsheet_checklists", "checklist_date", sheetStatus ? statusSeries : records,
+      sheetStatus
+        ? row => ({ ok: tally(row.responses, "Conforme"), bad: tally(row.responses, "Não conforme") })
+        : () => ({ total: 1 })
+    ];
+    const ownOnly = !["temperatura", "cozimento", "gordura"].includes(name);
+    let request = 0;
+    async function load() {
+      const id = ++request;
+      const userId = currentUserId;
+      const days = Number(period.value);
+      const today = localStamp();
+      const start = new Date(today + "T12:00:00Z");
+      start.setUTCDate(start.getUTCDate() - days + 1);
+      const from = start.toISOString().slice(0, 10);
+      const ownerView = isPlatformOwner && platformOwnerData && !isGerencialPersonalMode;
+      const subtitle = fmtDate(from) + " a " + fmtDate(today) + (ownerView ? " · registros da unidade" : ownOnly ? " · registros da sua conta" : " · registros da unidade");
+      card.replaceChildren(mk("h3", "", "Histórico do checklist"), mk("p", "count-chart-subtitle", "Carregando dados…"));
+      const isCurrent = () => id === request && root.contains(card) && currentUserId === userId;
+      try {
+        async function readRows(source, dateColumn, checklistKey) {
+          const ownerRows = ownerView ? platformOwnerData[source] : null;
+          if (Array.isArray(ownerRows)) {
+            return ownerRows.filter(row => row[dateColumn] >= from && row[dateColumn] <= today &&
+              (!checklistKey || row.checklist_key === checklistKey));
+          }
+          const orderColumns = {
+            cleaning_checklists: ["sector"], cooking_records: ["record_time", "created_at", "id"],
+            grease_trap_cleanings: ["grease_trap"], equipment_temperature_monthly: ["equipment_name"], oil_checks: ["machine"]
+          };
+          const data = [];
+          for (let offset = 0; ; offset += PAGE_SIZE) {
+            let query = supabaseClient.from(source).select("*").gte(dateColumn, from).lte(dateColumn, today).order(dateColumn);
+            if (ownOnly) query = query.eq("user_id", userId);
+            else if (source !== "cooking_records") query = query.order("user_id");
+            if (checklistKey) query = query.eq("checklist_key", checklistKey);
+            for (const column of orderColumns[source] || []) query = query.order(column);
+            const result = await query.range(offset, offset + PAGE_SIZE - 1);
+            if (!isCurrent()) return [];
+            if (result.error) throw result.error;
+            data.push(...result.data);
+            if (result.data.length < PAGE_SIZE) return data;
+          }
+        }
+
+        const data = await readRows(table, dateField, table === "spreadsheet_checklists" ? name : null);
+        if (name === "abertura" || name === "fechamento_casa") {
+          const legacy = await readRows("spreadsheet_checklists", dateField, "fechamento");
+          const existing = new Set(data.map(row => row.user_id + "/" + row[dateField]));
+          const closingStart = SHEET_CHECKLISTS.fechamento.items.indexOf("Fechamento de loja");
+          for (const row of legacy) {
+            if (existing.has(row.user_id + "/" + row[dateField]) || !Array.isArray(row.responses)) continue;
+            const answers = name === "abertura" ? row.responses.slice(0, closingStart) : row.responses.slice(closingStart);
+            if (answers.some(Boolean)) data.push({ ...row, responses: answers });
+          }
+        }
+        if (!isCurrent()) return;
+        const counts = new Map();
+        data.forEach(row => {
+          if (row.shared_copy_source_user_id) return;
+          const date = row[dateField];
+          const day = counts.get(date) || { date };
+          Object.entries(measure(row)).forEach(([key, value]) => { day[key] = (day[key] || 0) + value; });
+          counts.set(date, day);
+        });
+        const rows = [...counts.values()].sort((a, b) => a.date.localeCompare(b.date));
+        const totals = series.map(({ key, label }) => ({
+          value: chartNumber(rows.reduce((sum, row) => sum + (row[key] || 0), 0)),
+          label
+        }));
+        renderCountTrendChart(card, "Histórico do checklist", subtitle, rows, series, totals);
+      } catch (error) {
+        if (!isCurrent()) return;
+        card.replaceChildren(mk("h3", "", "Histórico do checklist"),
+          mk("p", "hint", "Não foi possível carregar o gráfico. " + friendlyError(error)));
+      }
+    }
+    period.addEventListener("change", load);
+    refresh.addEventListener("click", load);
+    load();
   }
 
   function renderSauceRankings(parent, rankingRows) {
@@ -6686,16 +6872,22 @@ progress { accent-color:var(--accent); }
     const top = ranked.slice(0, 5), bottom = ranked.slice(-5).reverse(), entries = [], seen = new Set();
     top.forEach(row => { if (!seen.has(row.name)) { entries.push({ ...row, rankType: "top" }); seen.add(row.name); } });
     bottom.forEach(row => { if (!seen.has(row.name)) { entries.push({ ...row, rankType: "bottom" }); seen.add(row.name); } });
-    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), width = 560, rowH = 26, height = entries.length * rowH + 12;
-    svg.setAttribute("viewBox", `0 0 ${width} ${height}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Ranking de molhos mais e menos vendidos"); svg.classList.add("count-chart-svg");
+    const ranking = mk("ul", "count-chart-ranking");
     const max = Math.max(1, ...entries.map(row => row.sales));
-    entries.forEach((row, index) => {
-      const y = 9 + index * rowH, name = document.createElementNS(ns, "text"); name.setAttribute("x", "2"); name.setAttribute("y", String(y + 12)); name.setAttribute("fill", "#c8cdd4"); name.setAttribute("font-size", "9"); name.textContent = row.name.length > 25 ? row.name.slice(0, 24) + "…" : row.name; svg.appendChild(name);
-      const bar = document.createElementNS(ns, "rect"), barW = Math.max(2, (row.sales / max) * 285); bar.setAttribute("x", "204"); bar.setAttribute("y", String(y)); bar.setAttribute("width", String(barW)); bar.setAttribute("height", "16"); bar.setAttribute("rx", "5"); bar.setAttribute("fill", row.rankType === "top" ? "#63b3a2" : "#e5a657");
-      const tip = document.createElementNS(ns, "title"); tip.textContent = row.name + ": " + row.sales.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " vendido(s)"; bar.appendChild(tip); svg.appendChild(bar);
-      const value = document.createElementNS(ns, "text"); value.setAttribute("x", String(214 + barW)); value.setAttribute("y", String(y + 12)); value.setAttribute("fill", "#f0f1f3"); value.setAttribute("font-size", "9"); value.textContent = row.sales.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + (row.rankType === "top" ? " · mais" : " · menos"); svg.appendChild(value);
+    entries.forEach(row => {
+      const item = mk("li");
+      const label = mk("div", "count-chart-rank-label");
+      label.append(mk("span", "", row.name), mk("strong", "", chartNumber(row.sales)));
+      const track = mk("span", "count-chart-track");
+      track.setAttribute("aria-hidden", "true");
+      const fill = mk("span", "count-chart-fill");
+      fill.style.width = (100 * row.sales / max) + "%";
+      fill.style.background = row.rankType === "top" ? "#74d4bd" : "#f0bb70";
+      track.append(fill);
+      item.append(label, track);
+      ranking.append(item);
     });
-    section.appendChild(svg);
+    section.appendChild(ranking);
     const button = document.createElement("button"); button.type = "button"; button.className = "btn-edit"; button.style.marginTop = "8px"; button.textContent = "Gerar PDF do Dashboard"; button.addEventListener("click", generateDashCountsPdf); section.appendChild(button);
     parent.appendChild(section);
   }
@@ -6741,7 +6933,9 @@ progress { accent-color:var(--accent); }
     const grid = document.createElement("div"); grid.className = "count-chart-grid";
     const quoteCard = document.createElement("section"); quoteCard.className = "count-chart-card"; quoteCard.innerHTML = '<h3>Cotação</h3><div class="count-chart-subtitle">Carregando contagens...</div>';
     const sauceCard = document.createElement("section"); sauceCard.className = "count-chart-card"; sauceCard.innerHTML = '<h3>Molhos</h3><div class="count-chart-subtitle">Carregando contagens...</div>';
-    grid.append(quoteCard, sauceCard); parent.appendChild(grid);
+    const hortifrutiCard = mk("section", "count-chart-card");
+    hortifrutiCard.append(mk("h3", "", "Hortifruti"), mk("div", "count-chart-subtitle", "Carregando contagens..."));
+    grid.append(quoteCard, sauceCard, hortifrutiCard); parent.appendChild(grid);
     try {
       const ownerView = isPlatformOwner && platformOwnerData && !isGerencialPersonalMode;
       const [quoteResult, sauceResult] = await Promise.all(ownerView ? [
@@ -6754,23 +6948,30 @@ progress { accent-color:var(--accent); }
       if (quoteResult.error) throw quoteResult.error;
       if (sauceResult.error) throw sauceResult.error;
       if (!grid.isConnected) return;
-      const quoteDays = new Map();
+      const quoteDays = new Map(), hortifrutiDays = new Map();
       (quoteResult.data || []).filter(row => row && row.count_date).forEach(session => {
-        const day = quoteDays.get(session.count_date) || { date: session.count_date, checked: 0, toOrder: 0 };
+        const days = session.category === "Contagem de Hortifruti" ? hortifrutiDays : quoteDays;
+        const day = days.get(session.count_date) || { date: session.count_date, checked: 0, toOrder: 0 };
         (Array.isArray(session.items) ? session.items : []).forEach(item => {
           if (item && item.stock !== null && item.stock !== undefined && String(item.stock).trim() !== "") day.checked++;
           const order = quoteChartNumber(item && item.order);
           if (order !== null && order > 0) day.toOrder++;
         });
-        quoteDays.set(session.count_date, day);
+        days.set(session.count_date, day);
       });
       const quoteRows = [...quoteDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-7).map(row => ({ ...row, label: row.date.slice(5).replace("-", "/") }));
       dashboardQuoteChartRows = quoteRows;
       const quoteLatest = quoteRows[quoteRows.length - 1];
       quoteCard.replaceChildren();
       renderCountTrendChart(quoteCard, "Cotação", "Produtos conferidos e produtos com pedido · últimos registros", quoteRows,
-        [{ key: "checked", label: "Conferidos", color: "#63b3a2" }, { key: "toOrder", label: "Com pedido", color: "#e5a657" }],
+        [{ key: "checked", label: "Conferidos", color: "#74d4bd" }, { key: "toOrder", label: "Com pedido", color: "#f0bb70" }],
         [{ value: quoteLatest ? quoteLatest.checked : "—", label: "conferidos na última data" }, { value: quoteLatest ? quoteLatest.toOrder : "—", label: "itens a pedir" }]);
+
+      const hortifrutiRows = [...hortifrutiDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-7);
+      const hortifrutiLatest = hortifrutiRows.at(-1);
+      renderCountTrendChart(hortifrutiCard, "Hortifruti", "Produtos contados e produtos com pedido · últimos registros", hortifrutiRows,
+        [{ key: "checked", label: "Contados", color: "#74d4bd" }, { key: "toOrder", label: "Com pedido", color: "#f0bb70" }],
+        [{ value: hortifrutiLatest?.checked ?? "—", label: "contados na última data" }, { value: hortifrutiLatest?.toOrder ?? "—", label: "itens a pedir na última data" }]);
 
       const sauceDays = new Map();
       const sauceRankings = new Map();
@@ -6793,12 +6994,12 @@ progress { accent-color:var(--accent); }
       const sauceLatest = sauceRows[sauceRows.length - 1];
       sauceCard.replaceChildren();
       renderCountTrendChart(sauceCard, "Molhos", "Vendas e pedidos somados por contagem · últimos registros", sauceRows,
-        [{ key: "sales", label: "Vendas", color: "#8c83df" }, { key: "order", label: "Pedido", color: "#e5a657" }],
+        [{ key: "sales", label: "Vendas", color: "#b6a6ff" }, { key: "order", label: "Pedido", color: "#f0bb70" }],
         [{ value: sauceLatest ? sauceLatest.sales.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—", label: "vendas na última data" }, { value: sauceLatest ? sauceLatest.order.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—", label: "unidades pedidas" }]);
       renderSauceRankings(sauceCard, dashboardSauceRankingRows);
     } catch (error) {
       if (!grid.isConnected) return;
-      [quoteCard, sauceCard].forEach(card => { const subtitle = card.querySelector(".count-chart-subtitle"); if (subtitle) subtitle.textContent = "Não foi possível carregar os dados: " + friendlyError(error); });
+      [quoteCard, sauceCard, hortifrutiCard].forEach(card => { const subtitle = card.querySelector(".count-chart-subtitle"); if (subtitle) subtitle.textContent = "Não foi possível carregar os dados: " + friendlyError(error); });
     }
   }
 
@@ -10214,7 +10415,61 @@ function quoteGeneratePdf() {
 <script>
 const quoteProductIcons = {"Açucar Sachê 400 unid": "sachet", "Açucar Cristal 5 kg": "bag", "Aceto Balsanico 250ML": "bottle", "Adoçante Sachê": "sachet", "Alcaparras Balde kg": "jar", "Arroz 5 Kg": "bag", "Azeite de Dende": "bottle", "Azeite 250 ml": "bottle", "Azeite de 5 litros": "jug", "Batata Palito": "fries", "Catchup sache": "sachet", "Canudo Bio 6mm": "straw", "Champignon": "mushroom", "Cobertura de Chocolate": "bottle", "Copo descartável 500 ml": "cup", "Copo descartável 300ml": "cup", "Farinha de Mandioca": "bag", "Farinha de Trigo": "bag", "Guardanapo": "napkin", "Leite de Coco": "carton", "Leite Integral": "carton", "Maionese": "jar", "Manteiga Paracatu": "butter", "Margarina Balde 15 kg": "tub", "Mostarda Cepera": "bottle", "Mexedor de café": "stir", "Palito de Dente": "toothpick", "Papel Toalha Quick": "roll", "Sal": "shaker", "Sal Sachê kg": "sachet", "Talher Descartável": "fork", "Colher Descartável": "spoon", "Pimenta Mendes": "pepper", "Óleo de Algodão": "jug", "Óleo": "bottle", "Vinho Branco Seco": "wine", "Café": "coffee", "Molho de tomate": "jar", "Feijão": "beans", "Macarrão": "pasta", "Bobina termica 80x40": "roll", "Saco p/ Talher 500 unid": "bag", "Saco Delivery Personalizado": "bag", "Lacre delivery": "tag", "Forro de Mesa": "napkin", "Emb. Pote Molho (0,002)": "tub", "Emb.3 Divi. D 118 (0,026)": "tray", "Emb. Moqueca K151 (0,020)": "tray", "Emb. Guarnições K49 (0,010)": "tray", "Emb.3 G.330": "tray", "Emb.Isopor Rasa": "tray", "Molho de Isopor": "tub", "Emb. pote retangular 350 ml": "tub", "Garrafa para Suco G": "bottle", "Camarão Cinza 41,50": "shrimp", "File de Tilápia": "fish", "File de pescada amarela": "fish", "Pescada amarela em posta": "steak", "Salmão": "fish", "File Mignon": "steak", "File de Peito de Frango": "chicken", "Carne funcionário": "steak", "Pimenta Reino (500g)": "pepper", "Gergelim Branco": "seeds", "Gergelim Preto": "seeds", "Mussarela Pedaço": "cheese", "Mussarela Fatiada": "cheese", "Massa Pastel": "pastry", "Castanha Xéren (KG)": "nuts", "Molho Cremoso": "bowl", "Molho Camarão": "shrimp", "Molho Gorgonzola": "cheese", "Molho Limão": "lemon", "Molho Maracuja": "passion", "Estrogonofe Frango": "chicken", "Moqueca Cajú": "nuts", "Moqueca Capixaba": "bowl", "Moqueca Pescada": "fish", "Moqueca de Coco": "coconut", "Molho Moquequinha": "bowl", "SAQ. MOSTARDA E MEL": "sachet", "Pirão": "bowl", "Promo Pomodoro": "tomato", "Promo Branco": "bowl", "Purê de Abóbora": "pumpkin", "Purê de Banana": "banana", "Purê de Maçã": "apple", "Req. Banana": "banana", "Shitake": "mushroom", "Parmegiana": "steak", "Farinha de Pão Na Unidade": "bag", "Mistura Panko": "bag", "Mistura Crocante Pct. c/5": "bag", "Teriyaki": "bottle", "Torradas Pacote": "toast", "Geleia de Pimenta": "jar", "Bolinho Bacalhau Unidade": "fish", "Quibe (25 uni.)": "pastry", "Bolinho de Tilápia Unidade": "fish", "Pastel de Camarão Meia": "shrimp", "Bolinho de Carne Seca": "steak", "Pastel de Tilápia Meia": "fish", "Caldo de Bobó de Camarão": "shrimp", "Tarrafa Porcionada": "fish", "Caldo de Tilápia Unidade": "fish", "Pastel Trio Meia": "pastry", "Pastel Queijo Meia": "cheese", "Pudim Tradicional": "pudding", "Fruta Morango": "strawberry", "Petit Gateau": "cake", "Fruta Acerola": "cherry", "Sorvete Creme": "icecream", "Polpa de Maracujá Un.": "passion", "Café (Cápsulas)": "capsule", "Polpa de Abacaxi": "pineapple", "Sorvete Queijo": "icecream", "Goiabada Cascão": "jar", "Hortelã": "leaf", "Cebola": "onion", "Gengibre": "ginger", "Ovo": "egg", "Limão kgs": "lemon", "Batata inglesa": "potato", "Laranja": "orange", "Tomate": "tomato", "Morango": "strawberry", "Alho com Casca": "garlic", "Banana Prata": "banana", "Repolho unid": "cabbage", "Abobrinha": "zucchini", "Brocolis Comum": "broccoli", "Chuchu": "pear", "Cenoura": "carrot", "Pepino Japonês": "cucumber", "Salsinha": "leaf", "Rúcula": "leaf", "Alface Americana": "cabbage", "Alface Roxa": "cabbage", "Alface Crespa": "cabbage", "Tomate Cereja": "tomato", "Vagem Americana": "beans", "Brocolis Japones": "broccoli", "Couve Flor": "broccoli", "Berinjela": "eggplant", "Coca Cola Ks Zero": "bottle", "Coca Cola Ks": "bottle", "Coca Cola Lata": "can", "Coca Cola Zero Lata": "can", "Fanta Lata": "can", "Sprite Lata": "can", "Schweppes Citrus Lata": "can", "Schweppes citrus zero": "can", "Heineken 600 ml": "beer", "Heineken Long Neck": "beer", "Heineken long neck zero": "beer", "Água sem Gás": "water", "Água com Gás": "water", "Guaraná Lata": "can", "Pepsi Black": "can", "Guaraná Zero Lata": "can", "Soda limonada": "can", "Água Tônica Lata": "can", "Água Tônica zero Lata": "can", "H2OH Limão": "water", "H2OH Limoneto": "water", "Original 600ml": "beer", "Spaten long neck": "beer", "Cerveja Michelob": "beer", "Spaten 600ml": "beer", "Stella long neck gold": "beer", "Stella long neck": "beer", "Stella 600 ml": "beer", "Chopp (Litros)": "mug", "Pilse (Proibida-DIA A DIA)": "beer", "Vodka Smirnoff (Dose)": "liquor", "Cachaça Seleta (Dose)": "liquor", "Cachaça 51": "liquor", "Red Label": "liquor", "Gin Beefeater": "liquor", "Licor 43": "liquor", "Xarope Monin Le Fruit Coco": "coconut", "Xarope Monin Abacaxi": "pineapple", "Xarope Monin Morango": "strawberry", "Xarope Monin Tangerina": "orange", "Xarope Monin Maçã Verde": "apple", "Monin manga": "mango", "Monin pink limonade": "lemon", "Gás para Chopp": "cylinder", "1913 Prosecco": "wine", "1913 Sparkling Brut Rose": "wine", "1913 Prosecco 187 ml": "wine", "Casal da Seara Vinho Branco": "wine", "Vulcanici Pinot Grigio": "wine", "Bellavista Chardonnay": "wine", "4 Estaciones Summer Torrontés": "wine", "Bellavista Rosé": "wine", "Chaka Sysah V. Vale Central": "wine", "Donoso Suave Cab. Sauvignon": "wine", "C. Del Maipo Cab. Sauvignon": "wine", "Bellavista Carménère": "wine", "Jean Bousquet Malbec": "wine", "Malacara Bornarda": "wine", "4 Estaciones Malbec P. Autumn": "wine", "La Vid blend tinto": "wine", "4 Estaciones Spring Rosé": "wine", "Vasco Viejo B. Meia Branco": "wine", "Esperança Tinto": "wine", "Vasco Viejo B. Meia Tinto": "wine", "Vila Ruiva": "wine", "Bellavista Cab.Sauvignon": "wine", "Vulcanici Mont. Abruzzo": "wine", "Vulcanici Sangiovese Puglia": "wine", "Papel toalha cliente": "roll", "Papel higiênico cliente": "roll", "Sabonete cliente com cheiro": "pump", "Sabonete bactericida": "pump", "Álcool 70 salão Spray": "spray", "Papel Toalha Produção": "roll", "Wiper Branco": "napkin", "Agua Sanitaria": "jug", "Fita Durex Larga": "tape", "Álcool 70": "bottle", "Perfex": "napkin", "Desinfetante": "bottle", "Detergente": "bottle", "Limpa coifa": "spray", "Master grill": "spray", "Sapólio cremoso": "bottle", "Esponja": "sponge", "Fibraco": "sponge", "Filme PVC": "roll", "Isqueiro": "lighter", "Luva amarela": "glove", "Luva verde": "glove", "Luva vinil": "glove", "Máscara descartável": "mask", "Caneta Permanente": "pen", "Bloco rascunho branco": "notebook", "Touca descartável": "cap", "Saco lixo 100 lts Azul": "trash", "Saco lixo 60 lts Preto": "trash", "Saco t. 35/45": "bag", "Etiqueta P. Manipulado": "tag", "Saco bobina 20/30": "roll", "Saco bobina 40/60": "roll", "Bobina Açougue 40 cm": "roll", "Bobina 35X50": "roll", "Bucha de aço": "sponge", "Veja Multiuso": "spray", "Pano de chão": "napkin", "Papel higiênico funcionário": "roll", "Bombom de Sorvete Bacio": "bonbon", "Bombom de Pistacchio": "bonbon", "Cone Ciocchino Pistacchio": "cone", "Picole Gianduia com Cobertura": "popsicle", "Picole Doce de Leite": "popsicle", "Picole Cioccolato Belga": "popsicle", "Picole Pistacchio": "popsicle", "Picole Caramelo Salgado": "popsicle", "Picole fragola": "popsicle"};
 const quoteIconPaths = {"sachet": "M5 3h14l-1 4 1 14H5L6 7zM5 7h14M5 18h14", "bag": "M7 3h10l-1 4 4 12q0 2-3 2H7q-3 0-3-2L8 7zM8 7h8", "bottle": "M9 2h6v5l3 4v10H6V11l3-4zM6 13h12", "jar": "M6 3h12v4H6zM7 7l-2 3v11h14V10l-2-3M5 13h14", "jug": "M6 3h8v4l4 3h3v7h-3v4H4V10l2-3zM17 11v5h2v-5", "fries": "M5 10l2 11h10l2-11zM7 10V3h3v7M12 10V2h3v8M17 10V5h3v5", "straw": "M5 21L16 4l4 2M8 22L19 6", "mushroom": "M3 12a9 9 0 0 1 18 0zM9 12v8h6v-8", "cup": "M5 3h14l-3 18H8zM5 6h14", "napkin": "M3 5h18v14H3zM3 19L15 5M15 5v14", "carton": "M6 7l3-5h7l3 5v14H6zM6 7h13M13 7v14", "butter": "M3 10l5-5h13v12l-5 4H3zM3 10h13l5-5M16 10v11", "tub": "M3 5h18v3H3zM5 8l2 13h10l2-13", "stir": "M5 21L18 3M8 21L21 3", "toothpick": "M4 20L20 4M5 16L16 5M8 21L21 8", "roll": "M6 3h12v18H6a4 4 0 0 1 0-8h12M6 3a5 5 0 0 0 0 10M6 7h1", "shaker": "M7 7h10l2 14H5zM8 7V3h8v4M10 4h.1M14 4h.1", "fork": "M5 3v7q3 4 6 0V3M8 3v18M18 3v18M18 3q-5 5 0 10", "spoon": "M12 12v9M8 7c0-7 8-7 8 0s-8 7-8 0", "pepper": "M17 5q-1-4 3-3M17 5Q23 12 5 21Q2 20 7 15Q9 6 17 5z", "wine": "M10 2h4v8l3 4v7H7v-7l3-4zM7 16h10", "coffee": "M3 7h14v8q-7 8-14 0zM17 8h3q4 5-3 6M3 21h17M7 4V2M12 4V2", "beans": "M5 5q8-5 8 3t-8 6q-5-4 0-9M14 13q7-5 7 3t-8 5q-4-4 1-8", "pasta": "M4 3q8 5 0 10t0 8M10 3q8 5 0 10t0 8M16 3q8 5 0 10t0 8", "tag": "M3 4h11l7 8-9 9-9-9zM7 8h.1", "tray": "M3 5h18l-2 14H5zM12 5v14M3 12h18", "shrimp": "M20 5Q8-2 4 9q-4 12 12 12l-3-5q-8 0-6-6t9-2zM7 5l4 4M4 10l4 2M5 16l5-2M16 5l4-3", "fish": "M3 12l5-5q7-5 13 5-6 10-13 5zM3 12L1 7v10zM17 11h.1", "steak": "M4 6q8-8 15 0t0 13Q8 24 3 15zM8 9q5-4 8 0t-1 6q-7 3-7-6", "chicken": "M8 14Q0 4 9 3t9 11l-5 3-3 4-3-2 3-4z", "seeds": "M5 6l2 3M12 3l2 3M18 8l2 3M8 14l2 3M15 17l2 3M3 18l2 2", "cheese": "M3 10l12-7 6 7v11H3zM3 10h18M8 14h1M16 17h1", "pastry": "M3 17Q12-5 21 17zM5 17l2-3M10 17l2-3M15 17l2-3", "nuts": "M7 3q7 1 5 8t-8 8Q0 9 7 3M16 6q9 3 4 12t-7-2", "bowl": "M3 10h18q-1 11-9 11T3 10zM5 6q3-4 6 0t6 0", "lemon": "M3 12Q3 4 12 4l3-2 2 4q9 6 1 13l-3 3-3-2Q3 20 3 12z", "passion": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 8h.1M15 8h.1M12 12h.1M8 16h.1M16 16h.1", "coconut": "M3 10h18q0 11-9 11T3 10zM3 10q9-8 18 0M10 8l4-6", "tomato": "M12 6Q2 2 2 13t10 8q10 2 10-8T12 6M12 6V2M7 4l5 2 5-2", "pumpkin": "M12 6Q2 2 2 13t10 8q10 2 10-8T12 6M12 6V2M12 6q-8 7 0 15M12 6q8 7 0 15", "banana": "M4 3q1 13 17 12l-1 4Q2 24 4 3z", "apple": "M12 7Q2 1 3 13t9 7q9 4 9-7T12 7M12 7q-1-5 4-5", "toast": "M5 21V9Q0 3 8 3h8q8 0 3 6v12zM8 11h8v7H8z", "pudding": "M7 5h10l4 14H3zM7 5q5-3 10 0M5 16h14", "strawberry": "M12 6Q1 2 4 13l8 9 8-9Q23 2 12 6M8 3l4 3 4-3M8 11h.1M15 11h.1M12 16h.1", "cake": "M3 10l12-7 6 7v11H3zM3 10h18M3 15h18", "cherry": "M7 11a5 5 0 1 0 0 10 5 5 0 0 0 0-10M17 11a5 5 0 1 0 0 10 5 5 0 0 0 0-10M7 11l5-9 5 9", "icecream": "M5 11a7 7 0 0 1 14 0zM5 11l7 11 7-11", "capsule": "M6 5h12l2 12H4zM3 17h18v3H3z", "pineapple": "M12 7q-9 0-8 8t8 7 8-7-8-8M12 7L7 2l5 2 5-2-5 5M6 11l12 8M18 11L6 19", "leaf": "M3 21Q2 3 21 3q0 19-18 18M3 21L16 8", "onion": "M12 3v4Q1 10 4 17t8 5 8-5Q23 10 12 7M12 7q-8 9 0 15M12 7q8 9 0 15", "ginger": "M3 10l5-2 1-5 5 1v5l6-2 2 5-6 3 2 5-5 2-4-6-5 1z", "egg": "M12 2q-7 2-8 13a8 8 0 0 0 16 0Q19 4 12 2z", "potato": "M3 9q4-9 13-5t5 12q-5 8-14 4T3 9M8 8h.1M16 13h.1", "orange": "M12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 4l4-3M7 10h.1M15 15h.1", "garlic": "M12 3v5Q1 10 4 18t8 3 8-3Q23 10 12 8M12 8v13M8 10q-4 6 0 10M16 10q4 6 0 10", "cabbage": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M4 7q8 0 8 8M20 7q-8 0-8 8", "zucchini": "M4 19Q1 15 13 4q5-4 8 1T9 21zM15 4l5-2", "broccoli": "M9 13v8h6v-8M4 12a4 4 0 0 1 1-7 4 4 0 0 1 7-2 4 4 0 0 1 7 2 4 4 0 0 1 1 7z", "pear": "M12 3q4 0 4 7 8 8 2 11H6q-6-3 2-11 0-7 4-7z", "carrot": "M16 7L3 21 8 4zM13 6l2-5M16 7l6-4M8 10l4 2", "cucumber": "M4 20q-5-5 7-15t10 1Q12 24 4 20zM8 15h.1M13 10h.1M17 6h.1", "eggplant": "M15 5q-2 8-10 9t-2 7q12 5 18-12zM15 5l4-3 3 5-3 3", "can": "M6 3h12l1 3v15H5V6zM5 6h14M5 18h14M10 4h4", "beer": "M9 2h6v7l3 4v8H6v-8l3-4zM6 14h12M6 18h12", "water": "M9 2h6v4l3 4v11H6V10l3-4zM6 13q3-3 6 0t6 0", "mug": "M3 5h14v16H3zM17 8h4v9h-4M7 8v10M12 8v10", "liquor": "M9 2h6v6l5 4v9H4v-9l5-4zM7 14h10v4H7z", "mango": "M5 5q12-8 16 5t-9 12Q1 20 5 5zM14 4l4-3", "cylinder": "M9 2h6v4l4 4v11H5V10l4-4zM9 6h6M12 2V1", "pump": "M9 3h8M12 3v5M7 8h10l2 13H5zM8 13h8", "spray": "M9 7V3h10v4h-5v3l4 4v7H6v-7l4-4V7zM19 3l3 1", "tape": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "sponge": "M3 7q0-3 3-3h12q3 0 3 3v13H3zM3 11h18M7 15h.1M16 16h.1", "lighter": "M8 3h8v6H8zM7 9h10v12H7zM12 3V1", "glove": "M6 21L3 12q0-3 3-1l2 3V4q2-3 3 0v7V2q2-2 3 0v9V4q2-2 3 0v8V7q3-2 3 1v8l-3 5z", "mask": "M4 8h16v9l-8 4-8-4zM4 9Q0 4 1 13l3 3M20 9q4-5 3 4l-3 3M7 12h10M7 15h10", "pen": "M3 21l2-6L17 3l4 4L9 19zM14 6l4 4", "notebook": "M5 3h15v18H5zM3 6h4M3 11h4M3 16h4M10 8h6M10 12h6", "cap": "M3 15q-2-11 9-12t9 12zM3 15h18v4H3z", "trash": "M7 3h10l-2 4 5 12q0 2-3 2H7q-3 0-3-2L9 7zM9 7h6", "bonbon": "M3 6l5 2q4-4 8 0l5-2v12l-5-2q-4 4-8 0l-5 2z", "cone": "M5 10a7 7 0 0 1 14 0zM5 10l7 12 7-12M8 13l7 4M16 13l-6 4", "popsicle": "M7 5a5 5 0 0 1 10 0v11H7zM11 16v6h2v-6"};
-function quoteProductIcon(name){const type=quoteProductIcons[name]; const path=quoteIconPaths[type]||quoteIconPaths.bag; return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;}
+const hortifrutiProductIcons = {
+  "Hortelã": "leaf",
+  "Gengibre": "ginger",
+  "Laranja": "orange",
+  "Limão": "lemon",
+  "Morango": "strawberry",
+  "Abobrinha": "zucchini",
+  "Chuchu": "pear",
+  "Cenoura": "carrot",
+  "Banana prata": "banana",
+  "Salsinha": "herb",
+  "Alface americana": "cabbage",
+  "Alface roxa": "lettuce",
+  "Alface crespa": "lettuce",
+  "Rúcula": "arugula",
+  "Tomate cereja": "cherryTomato",
+  "Vagem americana": "pod",
+  "Cebola": "onion",
+  "Ovo": "egg",
+  "Batata especial": "potato",
+  "Tomate": "tomato",
+  "Alho com casca": "garlic",
+  "Repolho branco": "cabbage",
+  "Couve flor": "cauliflower",
+  "Brócolis japonês": "broccoli",
+  "Brócolis comum": "broccoli",
+  "Pepino japonês": "cucumber",
+  "Coentro": "herb",
+  "Cebolinha": "scallion",
+  "Batata doce": "sweetPotato",
+  "Mandioca": "cassava",
+  "Jiló": "jilo",
+  "Pepino": "cucumber",
+  "Quiabo": "okra",
+  "Beterraba": "beet",
+  "Abóbora japonesa": "pumpkin"
+};
+const hortifrutiIconPaths = {
+  "herb": "M12 22V8M12 16Q4 17 4 10q6-1 8 6M12 13q1-7 8-7 0 7-8 7M12 8Q7 7 10 2q5 2 2 6",
+  "lettuce": "M12 22c-5-3-8-7-8-11a4 4 0 0 1 3-4 3 3 0 0 1 5-3 3 3 0 0 1 5 3 4 4 0 0 1 3 4c0 4-3 8-8 11zM12 22V8M12 17l-5-5m5 2 4-4",
+  "arugula": "M4 21l11-11M8 17C4 14 6 9 9 10c-1-4 2-6 5-5 0-4 5-4 6-1 1 3 0 6-4 7 2 3-2 6-5 5z",
+  "cherryTomato": "M12 3v6m0-3L6 12m6-6 6 6M12 8l-1 7M10 15a4 4 0 1 0 3 0M5 11a4 4 0 1 0 2 0m10 0a4 4 0 1 0 2 0",
+  "pod": "M3 20C3 11 9 4 21 3c0 10-8 18-18 17zM5 18C10 17 16 11 19 6M9 13l.1.1M13 9l.1.1",
+  "cauliflower": "M9 21v-5m6 5v-5M5 16a4 4 0 0 1-1-7 4 4 0 0 1 4-4 4 4 0 0 1 8 0 4 4 0 0 1 4 4 4 4 0 0 1-1 7zM9 21h6m-7-5-4 4m12-4 4 4",
+  "scallion": "M4 21c3 1 6-1 8-5l7-13-4 3-6 10L13 3 9 6l-3 9c-4 1-5 5-2 6zM3 21l-1 2m4-2v2",
+  "sweetPotato": "M3 17Q4 9 13 5t8 2q0 7-9 12t-9-2zM8 15l2-1m5-3 2-1",
+  "cassava": "M13 2l-1 5M12 7c-6 1-9 5-9 13 3-1 8-6 9-13zm0 0c0 5 2 11 6 14 1-6-1-12-6-14zm0 0c4 0 8 2 10 6-5 0-8-2-10-6z",
+  "jilo": "M11 7V3m-3 5 3-2 5 3M10 7c-5 2-7 5-7 8a9 6 0 0 0 18 0c0-4-3-7-7-8m-4 1c-4 6-2 10 1 12m3-12c4 6 2 10-1 12",
+  "okra": "M7 6l3-3 4 2 1 3c2 6 0 11-8 14 3-5 1-10 0-16zM10 6c3 6 3 11-1 14M7 6l7-1",
+  "beet": "M12 21c-3-3-8-4-8-9a8 6 0 0 1 16 0c0 5-5 6-8 9l-1 2m1-17c-1-3-4-4-7-4 0 3 3 4 7 4 1-3 4-4 7-4-1 3-4 4-7 4"
+};
+function quoteProductIcon(name, hortifruti = false) {
+  const product = name.split(" — ", 1)[0];
+  const type = hortifruti ? hortifrutiProductIcons[product] : quoteProductIcons[name];
+  const path = hortifrutiIconPaths[type] || quoteIconPaths[type] || quoteIconPaths.bag; return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;}
 function quoteCardsRender(box){
  const catalog = sheetStockCatalog();
  const hortifruti = catalog === HORTIFRUTI_STOCK;
@@ -10224,7 +10479,7 @@ function quoteCardsRender(box){
  const filters=make('div','q-filters'), search=make('input','q-search'), list=make('div','q-list'), nav=make('div','q-nav'), prev=make('button','','‹'), counter=make('span'), next=make('button','','›'), save=make('button','q-next','Salvar e avançar');search.placeholder='Buscar produto...';search.type='search';search.setAttribute('aria-label','Buscar produto');[prev,next,save].forEach(b=>b.type='button');prev.setAttribute('aria-label','Produto anterior');next.setAttribute('aria-label','Próximo produto');nav.append(prev,counter,next,save);box.append(filters,search,list,nav);
  function update(){const n=all.filter(r=>{const v=sheetStockValues[r.category]?.[String(r.index)]?.stock;try{return sheetStockParseCount(v,r.product,'estoque')!==null}catch{return false}}).length;const pct=all.length?Math.round(n/all.length*100):0;percent.textContent=pct+'%';ring.style.setProperty('--pct',pct+'%');progress.textContent=n+' de '+all.length+' produtos';doneNum.textContent=n;}
  function select(i,scroll=false){pos=Math.max(0,Math.min(i,visible.length-1));const cards=[...list.children];cards.forEach((c,j)=>c.classList.toggle('active',j===pos));counter.textContent=visible.length?(pos+1)+' de '+visible.length:'0 de 0';prev.disabled=busy||pos===0;next.disabled=busy||pos>=visible.length-1;save.disabled=busy||!visible.length;save.textContent=pos===visible.length-1?'Salvar contagem':'Salvar e avançar';if(scroll&&cards[pos]){cards[pos].classList.remove('q-flash');void cards[pos].offsetWidth;cards[pos].classList.add('q-flash');cards[pos].scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});cards[pos].querySelector('input')?.focus({preventScroll:true});}}
- function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[['stock',hortifruti?'Contagem':'Estoque'],['order',hortifruti?'Pedido':'Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
+ function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product, hortifruti);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[['stock',hortifruti?'Contagem':'Estoque'],['order',hortifruti?'Pedido':'Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
  (hortifruti ? [] : ['',...Object.keys(catalog)]).forEach(c=>{const b=make('button',c?'':'active',c||'Todos');b.type='button';b.onclick=()=>{category=c;[...filters.children].forEach(x=>x.classList.toggle('active',x===b));render()};filters.append(b)});search.oninput=()=>{query=search.value.trim().toLocaleLowerCase('pt-BR');render()};prev.onclick=()=>select(pos-1,true);next.onclick=()=>select(pos+1,true);save.onclick=async()=>{if(busy)return;const r=visible[pos];if(!r)return;try{if(sheetStockParseCount(sheetStockValues[r.category]?.[String(r.index)]?.stock,r.product,'estoque')===null){sheetStockStatus(hortifruti ? 'Informe a contagem, inclusive zero, antes de avançar.' : 'Informe o estoque, inclusive zero, antes de avançar.', 'warning');list.children[pos]?.querySelector('input')?.focus();return}}catch(e){sheetStockStatus(e.message,'negative');return}busy=true;select(pos);try{await sheetStockSave();if(!sheetStockDirty&&pos<visible.length-1)select(pos+1,true)}finally{busy=false;select(pos);update()}};render();
 }
 </script>
