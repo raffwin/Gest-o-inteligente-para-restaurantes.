@@ -257,6 +257,21 @@
     .cc-hbar-track { display: flex; height: 10px; }
     .cc-seg-fill { display: block; height: 100%; transition: width .45s cubic-bezier(.22,.8,.25,1); }
     @media (max-width: 560px) { .cc-metric { grid-template-columns: 1fr auto; } .cc-delta { grid-column: 1 / -1; text-align: left; } .cc-nav select { flex: 1; } }
+    .cc-ck-top { justify-content: space-between; margin-bottom: 12px; }
+    .cc-ck-top .btn-edit { width: auto; min-height: 36px; padding: 6px 12px; font-size: 13px; }
+    .cc-ck-overview { display: grid; gap: 10px; margin-bottom: 14px; }
+    .cc-ck-overview h3, .cc-ck-overview .count-chart-subtitle, .cc-ck-overview .count-chart-kpis { margin: 0; }
+    .cc-ck-detail { display: grid; gap: 14px; scroll-margin-top: 12px; }
+    .cc-ck-detail h3 { margin: 0; }
+    .count-chart-card .cc-hbar[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+    .cc-cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 5px; margin: 6px 0 10px; }
+    .count-chart-card .cc-cal-day, .cc-cal-day { display: grid; place-items: center; gap: 0; min-height: 46px; width: 100%; padding: 4px 0; border: 2px solid transparent; border-radius: 8px; color: #10181B; font-size: 14px; }
+    .count-chart-card .cc-cal-day:hover { filter: brightness(1.12); border-color: var(--text); }
+    .cc-cal-day.empty { background: var(--bg); color: var(--muted); border: 1px dashed var(--border); }
+    .count-chart-card .cc-cal-day.sel { border-color: var(--text); }
+    .cc-cal-wd { font-size: 10px; font-weight: 600; opacity: .75; line-height: 1; }
+    .cc-cal-day strong { font-size: 15px; line-height: 1.1; }
+    .cc-cal-info { min-height: 19px; color: var(--text); }
     .checklist-chart { margin: 12px 0 18px; }
     .checklist-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
     .checklist-chart-controls select { width: auto; }
@@ -1589,6 +1604,7 @@ progress { accent-color:var(--accent); }
 
   <div class="tabs" id="dashTabs" role="tablist">
     <button type="button" class="tab active" role="tab" data-dtab="resumo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> Resumo</button>
+    <button type="button" class="tab" role="tab" data-dtab="checklists"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="m9 14 2 2 4-4"/></svg> Checklists</button>
     <button type="button" class="tab" role="tab" data-dtab="estoque"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg> Estoque</button>
     <button type="button" class="tab" role="tab" data-dtab="temperatura"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><circle cx="12" cy="17" r="1.2"/></svg> Temperatura</button>
     <button type="button" class="tab" role="tab" data-dtab="limpeza"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14l3-8h11l3 8-3 5H7z"/><path d="M7 6l2-3h6l3 3"/><path d="M8 14h8"/></svg> Limpeza</button>
@@ -6515,6 +6531,7 @@ progress { accent-color:var(--accent); }
     }
 
     if (dashTab === "resumo") { renderDashSummary(box); if (typeof d30Panel === "function") box.prepend(d30Panel()); }
+    else if (dashTab === "checklists") renderDashChecklists(box);
     else if (dashTab === "estoque") renderDashStock(box);
     else if (dashTab === "temperatura") renderDashTemp(box);
     else if (dashTab === "limpeza") renderDashLimpeza(box);
@@ -7129,6 +7146,147 @@ progress { accent-color:var(--accent); }
     applyRange();
   }
 
+  /* ---------- Fontes de dados dos checklists (usadas no gráfico de cada checklist e na aba Checklists do Dashboard) ---------- */
+  const CK_GREEN = "#74d4bd", CK_RED = "#f2a29d", CK_GOLD = "#f0bb70", CK_BLUE = "#98c6fa";
+  const CK_STATUS_SERIES = [{ key: "ok", label: "Conformes", color: CK_GREEN, better: "up" }, { key: "bad", label: "Não conformes", color: CK_RED, better: "down" }];
+  function ckTally(items, value) { return Array.isArray(items) ? items.filter(item => item === value).length : 0; }
+  function ckTitle(name) { return String(CHECKLIST_TITLES[name] || name).replace(/\{\w+\}\s*/g, "").trim(); }
+  function ckSheetItems(name) {
+    if (name === "abertura" || name === "fechamento_casa") {
+      const combined = SHEET_CHECKLISTS.fechamento.items;
+      const closingStart = combined.indexOf("Fechamento de loja");
+      return name === "abertura" ? combined.slice(0, closingStart) : combined.slice(closingStart);
+    }
+    return (SHEET_CHECKLISTS[name] && SHEET_CHECKLISTS[name].items) || [];
+  }
+  /*
+    Cada fonte diz: tabela, coluna de data, séries do gráfico, como medir um registro (measure)
+    e como quebrar um registro por item/setor/produto (breakdown) para o ranking "onde estão as falhas".
+  */
+  function checklistChartSource(name) {
+    const status = CK_STATUS_SERIES;
+    const statusOf = (label, ok, bad) => ({ name: label, ok, bad });
+    const sources = {
+      limpeza: { table: "cleaning_checklists", dateField: "log_date", series: status,
+        measure: row => ({ ok: ckTally(row.items, "C"), bad: ckTally(row.items, "NC") }),
+        breakdown: row => [statusOf(row.sector || "Setor não informado", ckTally(row.items, "C"), ckTally(row.items, "NC"))],
+        rankTitle: "Setores com mais não conformidades" },
+      cozimento: { table: "cooking_records", dateField: "log_date", series: status,
+        measure: row => ({ ok: Number(row.status === "C"), bad: Number(row.status === "NC") }),
+        breakdown: row => [statusOf(row.product || "Produto não informado", Number(row.status === "C"), Number(row.status === "NC"))],
+        rankTitle: "Produtos com mais não conformidades" },
+      gordura: { table: "grease_trap_cleanings", dateField: "cleaning_date", series: status,
+        measure: row => ({ ok: ckTally(row.checks, "C"), bad: ckTally(row.checks, "NC") }),
+        breakdown: row => [statusOf("Caixa " + (row.grease_trap || "—"), ckTally(row.checks, "C"), ckTally(row.checks, "NC"))],
+        rankTitle: "Caixas com mais não conformidades" },
+      temperatura: { table: "equipment_temperature_monthly", dateField: "reading_date",
+        series: [{ key: "total", label: "Aferições registradas", color: CK_BLUE, better: "up" }],
+        measure: () => ({ total: 1 }),
+        breakdown: row => [{ name: [row.sector, row.equipment_name].filter(Boolean).join(" · ") || "Equipamento", total: 1 }],
+        rankTitle: "Aferições por equipamento" },
+      oleo: { table: "oil_checks", dateField: "log_date",
+        series: [{ key: "total", label: "Fritadeiras avaliadas", color: CK_BLUE, better: "up" }, { key: "changes", label: "Trocas registradas", color: CK_GOLD }],
+        measure: row => ({ total: 1, changes: Number(row.oil_change === true) }),
+        breakdown: row => [{ name: "Fritadeira " + (row.machine || "—"), total: 1, extra: Number(row.oil_change === true) }],
+        rankTitle: "Avaliações por fritadeira", extraLabel: "troca(s) de óleo" },
+      manutencao: { table: "preventive_maintenance_logs", dateField: "record_date",
+        series: [{ key: "preventive", label: "Preventivas", color: CK_BLUE }, { key: "corrective", label: "Corretivas", color: CK_GOLD, better: "down" }],
+        measure: row => ({ preventive: ckTally(row.entries?.map(entry => entry?.service), "Preventivo"), corrective: ckTally(row.entries?.map(entry => entry?.service), "Corretivo") }),
+        breakdown: row => (Array.isArray(row.entries) ? row.entries : []).filter(entry => entry && (entry.activity || entry.service))
+          .map(entry => ({ name: entry.activity || "Atividade sem descrição", total: 1, extra: Number(entry.service === "Corretivo") })),
+        rankTitle: "Atividades mais registradas", extraLabel: "corretiva(s)" },
+      recebimento: { table: "raw_material_receipts", dateField: "receipt_date",
+        series: [{ key: "received", label: "Produtos recebidos", color: CK_GREEN, better: "up" }, { key: "returned", label: "Produtos devolvidos", color: CK_RED, better: "down" }],
+        measure: row => ({ received: ckTally(row.items?.map(item => item?.action), "Recebido"), returned: ckTally(row.items?.map(item => item?.action), "Devolvido") }),
+        breakdown: row => (Array.isArray(row.items) ? row.items : []).filter(item => item && item.product)
+          .map(item => statusOf(item.product, Number(item.action === "Recebido"), Number(item.action === "Devolvido"))),
+        rankTitle: "Produtos mais devolvidos", badLabel: "devolução(ões)", okLabel: "recebimento(s)" }
+    };
+    if (sources[name]) return { ...sources[name], ownOnly: !["temperatura", "cozimento", "gordura"].includes(name), isStatus: sources[name].series === status };
+    const sheetStatus = ["abertura", "fechamento_casa", "producao", "salao", "copa"].includes(name);
+    const items = ckSheetItems(name);
+    return {
+      table: "spreadsheet_checklists", dateField: "checklist_date", ownOnly: true, isStatus: sheetStatus,
+      series: sheetStatus ? status : [{ key: "total", label: "Registros salvos", color: CK_BLUE }],
+      measure: sheetStatus
+        ? row => ({ ok: ckTally(row.responses, "Conforme"), bad: ckTally(row.responses, "Não conforme") })
+        : () => ({ total: 1 }),
+      breakdown: sheetStatus
+        ? row => (Array.isArray(row.responses) ? row.responses : []).map((value, index) => value === "Conforme" || value === "Não conforme"
+            ? statusOf(items[index] || "Item " + (index + 1), Number(value === "Conforme"), Number(value === "Não conforme")) : null).filter(Boolean)
+        : null,
+      rankTitle: "Itens com mais não conformidades"
+    };
+  }
+
+  // Lê os registros de um checklist entre duas datas, com a mesma regra de permissão do gráfico do checklist.
+  async function readChecklistRows(name, from, to, isCurrent = () => true) {
+    const src = checklistChartSource(name);
+    const userId = currentUserId;
+    const ownerView = isPlatformOwner && platformOwnerData && !isGerencialPersonalMode;
+    async function readRows(source, dateColumn, checklistKey) {
+      const ownerRows = ownerView ? platformOwnerData[source] : null;
+      if (Array.isArray(ownerRows)) {
+        return ownerRows.filter(row => row[dateColumn] >= from && row[dateColumn] <= to &&
+          (!checklistKey || row.checklist_key === checklistKey));
+      }
+      const orderColumns = {
+        cleaning_checklists: ["sector"], cooking_records: ["record_time", "created_at", "id"],
+        grease_trap_cleanings: ["grease_trap"], equipment_temperature_monthly: ["equipment_name"], oil_checks: ["machine"]
+      };
+      const data = [];
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        let query = supabaseClient.from(source).select("*").gte(dateColumn, from).lte(dateColumn, to).order(dateColumn);
+        if (src.ownOnly) query = query.eq("user_id", userId);
+        else if (source !== "cooking_records") query = query.order("user_id");
+        if (checklistKey) query = query.eq("checklist_key", checklistKey);
+        for (const column of orderColumns[source] || []) query = query.order(column);
+        const result = await query.range(offset, offset + PAGE_SIZE - 1);
+        if (!isCurrent()) return [];
+        if (result.error) throw result.error;
+        data.push(...result.data);
+        if (result.data.length < PAGE_SIZE) return data;
+      }
+    }
+    const data = await readRows(src.table, src.dateField, src.table === "spreadsheet_checklists" ? name : null);
+    if (name === "abertura" || name === "fechamento_casa") {
+      const legacy = await readRows("spreadsheet_checklists", src.dateField, "fechamento");
+      const existing = new Set(data.map(row => row.user_id + "/" + row[src.dateField]));
+      const closingStart = SHEET_CHECKLISTS.fechamento.items.indexOf("Fechamento de loja");
+      for (const row of legacy) {
+        if (existing.has(row.user_id + "/" + row[src.dateField]) || !Array.isArray(row.responses)) continue;
+        const answers = name === "abertura" ? row.responses.slice(0, closingStart) : row.responses.slice(closingStart);
+        if (answers.some(Boolean)) data.push({ ...row, responses: answers });
+      }
+    }
+    return data.filter(row => !row.shared_copy_source_user_id);
+  }
+  function ckDailyRows(src, data) {
+    const counts = new Map();
+    data.forEach(row => {
+      const date = String(row[src.dateField] || "").slice(0, 10);
+      if (!date) return;
+      const day = counts.get(date) || { date };
+      Object.entries(src.measure(row)).forEach(([key, value]) => { day[key] = (day[key] || 0) + value; });
+      counts.set(date, day);
+    });
+    return [...counts.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function ckPeriod(days) {
+    const today = localStamp();
+    const start = new Date(today + "T12:00:00Z");
+    start.setUTCDate(start.getUTCDate() - days + 1);
+    return { from: start.toISOString().slice(0, 10), to: today };
+  }
+  function ckDates(from, to) {
+    const out = [];
+    const d = new Date(from + "T12:00:00Z"), end = new Date(to + "T12:00:00Z");
+    while (d <= end) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
+    return out;
+  }
+  function ckConformity(ok, bad) { return ok + bad ? Math.round(100 * ok / (ok + bad)) : null; }
+  function ckConfColor(pct) { return pct === null ? CK_BLUE : pct >= 90 ? CK_GREEN : pct >= 70 ? CK_GOLD : CK_RED; }
+
   function renderChecklistChart(name) {
     const root = document.getElementById("checklistChart");
     const filters = mk("div", "checklist-chart-controls");
@@ -7136,7 +7294,7 @@ progress { accent-color:var(--accent); }
     period.id = "checklistChartPeriod";
     const label = mk("label", "", "Período do gráfico");
     label.htmlFor = period.id;
-    [7, 30].forEach(days => {
+    [7, 30, 90].forEach(days => {
       const option = mk("option", "", "Últimos " + days + " dias");
       option.value = days;
       period.append(option);
@@ -7146,104 +7304,31 @@ progress { accent-color:var(--accent); }
     const card = mk("div", "count-chart-card");
     card.setAttribute("aria-live", "polite");
     root.replaceChildren(filters, card);
-
-    const green = "#74d4bd", red = "#f2a29d", gold = "#f0bb70", blue = "#98c6fa";
-    const tally = (items, value) => Array.isArray(items) ? items.filter(item => item === value).length : 0;
-    const statusSeries = [{ key: "ok", label: "Conformes", color: green, better: "up" }, { key: "bad", label: "Não conformes", color: red, better: "down" }];
-    const records = [{ key: "total", label: "Registros salvos", color: blue }];
-    const sources = {
-      limpeza: ["cleaning_checklists", "log_date", statusSeries, row => ({ ok: tally(row.items, "C"), bad: tally(row.items, "NC") })],
-      cozimento: ["cooking_records", "log_date", statusSeries, row => ({ ok: Number(row.status === "C"), bad: Number(row.status === "NC") })],
-      gordura: ["grease_trap_cleanings", "cleaning_date", statusSeries, row => ({ ok: tally(row.checks, "C"), bad: tally(row.checks, "NC") })],
-      temperatura: ["equipment_temperature_monthly", "reading_date", [{ key: "total", label: "Aferições registradas", color: blue }], () => ({ total: 1 })],
-      oleo: ["oil_checks", "log_date",
-        [{ key: "total", label: "Fritadeiras avaliadas", color: blue }, { key: "changes", label: "Trocas registradas", color: gold }],
-        row => ({ total: 1, changes: Number(row.oil_change === true) })],
-      manutencao: ["preventive_maintenance_logs", "record_date",
-        [{ key: "preventive", label: "Preventivas", color: blue }, { key: "corrective", label: "Corretivas", color: gold }],
-        row => ({ preventive: tally(row.entries?.map(entry => entry?.service), "Preventivo"), corrective: tally(row.entries?.map(entry => entry?.service), "Corretivo") })],
-      recebimento: ["raw_material_receipts", "receipt_date",
-        [{ key: "received", label: "Produtos recebidos", color: green, better: "up" }, { key: "returned", label: "Produtos devolvidos", color: red, better: "down" }],
-        row => ({ received: tally(row.items?.map(item => item?.action), "Recebido"), returned: tally(row.items?.map(item => item?.action), "Devolvido") })]
-    };
-    const sheetStatus = ["abertura", "fechamento_casa", "producao", "salao", "copa"].includes(name);
-    const [table, dateField, series, measure] = sources[name] || [
-      "spreadsheet_checklists", "checklist_date", sheetStatus ? statusSeries : records,
-      sheetStatus
-        ? row => ({ ok: tally(row.responses, "Conforme"), bad: tally(row.responses, "Não conforme") })
-        : () => ({ total: 1 })
-    ];
-    const ownOnly = !["temperatura", "cozimento", "gordura"].includes(name);
+    const src = checklistChartSource(name);
     let request = 0;
     async function load() {
       const id = ++request;
       const userId = currentUserId;
       const days = Number(period.value);
-      const today = localStamp();
-      const start = new Date(today + "T12:00:00Z");
-      start.setUTCDate(start.getUTCDate() - days + 1);
-      const from = start.toISOString().slice(0, 10);
+      const { from, to: today } = ckPeriod(days);
       const ownerView = isPlatformOwner && platformOwnerData && !isGerencialPersonalMode;
-      const subtitle = fmtDate(from) + " a " + fmtDate(today) + (ownerView ? " · registros da unidade" : ownOnly ? " · registros da sua conta" : " · registros da unidade");
+      const subtitle = fmtDate(from) + " a " + fmtDate(today) + (ownerView ? " · registros da unidade" : src.ownOnly ? " · registros da sua conta" : " · registros da unidade");
       card.replaceChildren(mk("h3", "", "Histórico do checklist"), mk("p", "count-chart-subtitle", "Carregando dados…"));
       const isCurrent = () => id === request && root.contains(card) && currentUserId === userId;
       try {
-        async function readRows(source, dateColumn, checklistKey) {
-          const ownerRows = ownerView ? platformOwnerData[source] : null;
-          if (Array.isArray(ownerRows)) {
-            return ownerRows.filter(row => row[dateColumn] >= from && row[dateColumn] <= today &&
-              (!checklistKey || row.checklist_key === checklistKey));
-          }
-          const orderColumns = {
-            cleaning_checklists: ["sector"], cooking_records: ["record_time", "created_at", "id"],
-            grease_trap_cleanings: ["grease_trap"], equipment_temperature_monthly: ["equipment_name"], oil_checks: ["machine"]
-          };
-          const data = [];
-          for (let offset = 0; ; offset += PAGE_SIZE) {
-            let query = supabaseClient.from(source).select("*").gte(dateColumn, from).lte(dateColumn, today).order(dateColumn);
-            if (ownOnly) query = query.eq("user_id", userId);
-            else if (source !== "cooking_records") query = query.order("user_id");
-            if (checklistKey) query = query.eq("checklist_key", checklistKey);
-            for (const column of orderColumns[source] || []) query = query.order(column);
-            const result = await query.range(offset, offset + PAGE_SIZE - 1);
-            if (!isCurrent()) return [];
-            if (result.error) throw result.error;
-            data.push(...result.data);
-            if (result.data.length < PAGE_SIZE) return data;
-          }
-        }
-
-        const data = await readRows(table, dateField, table === "spreadsheet_checklists" ? name : null);
-        if (name === "abertura" || name === "fechamento_casa") {
-          const legacy = await readRows("spreadsheet_checklists", dateField, "fechamento");
-          const existing = new Set(data.map(row => row.user_id + "/" + row[dateField]));
-          const closingStart = SHEET_CHECKLISTS.fechamento.items.indexOf("Fechamento de loja");
-          for (const row of legacy) {
-            if (existing.has(row.user_id + "/" + row[dateField]) || !Array.isArray(row.responses)) continue;
-            const answers = name === "abertura" ? row.responses.slice(0, closingStart) : row.responses.slice(closingStart);
-            if (answers.some(Boolean)) data.push({ ...row, responses: answers });
-          }
-        }
+        const data = await readChecklistRows(name, from, today, isCurrent);
         if (!isCurrent()) return;
-        const counts = new Map();
-        data.forEach(row => {
-          if (row.shared_copy_source_user_id) return;
-          const date = row[dateField];
-          const day = counts.get(date) || { date };
-          Object.entries(measure(row)).forEach(([key, value]) => { day[key] = (day[key] || 0) + value; });
-          counts.set(date, day);
-        });
-        const rows = [...counts.values()].sort((a, b) => a.date.localeCompare(b.date));
-        const totals = series.map(({ key, label }) => ({
+        const rows = ckDailyRows(src, data);
+        const totals = src.series.map(({ key, label }) => ({
           value: chartNumber(rows.reduce((sum, row) => sum + (row[key] || 0), 0)),
           label
         }));
-        if (series === statusSeries) {
+        if (src.isStatus) {
           const ok = rows.reduce((sum, row) => sum + (row.ok || 0), 0), bad = rows.reduce((sum, row) => sum + (row.bad || 0), 0);
-          totals.push({ value: ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—", label: "de conformidade no período" });
+          totals.push({ value: ok + bad ? ckConformity(ok, bad) + "%" : "—", label: "de conformidade no período" });
         }
-        totals.push({ value: rows.length, label: rows.length === 1 ? "dia com registro" : "dias com registro" });
-        renderCountTrendChart(card, "Histórico do checklist", subtitle, rows, series, totals, { defaultRange: 15 });
+        totals.push({ value: rows.length + " de " + days, label: "dias com registro" });
+        renderCountTrendChart(card, "Histórico do checklist", subtitle, rows, src.series, totals, { defaultRange: 15 });
       } catch (error) {
         if (!isCurrent()) return;
         card.replaceChildren(mk("h3", "", "Histórico do checklist"),
@@ -7253,6 +7338,290 @@ progress { accent-color:var(--accent); }
     period.addEventListener("change", load);
     refresh.addEventListener("click", load);
     load();
+  }
+
+  /* ---------- Dashboard: aba Checklists ---------- */
+  let dashCkDays = 30, dashCkSelected = "", dashCkMetric = "conf";
+  const dashCkCache = new Map();
+  function dashChecklistNames() {
+    const names = ["abertura", "fechamento_casa", "producao", "salao", "copa"];
+    if (canAccessGerencial() || isPlatformOwner) names.push("limpeza", "cozimento", "gordura", "oleo", "temperatura", "recebimento", "manutencao", "higiene", "higienizacao");
+    return names;
+  }
+  function dashChecklistData(days) {
+    const ownerView = Boolean(isPlatformOwner && platformOwnerData && !isGerencialPersonalMode);
+    const names = dashChecklistNames();
+    const key = [currentUserId, days, ownerView, names.join(",")].join("|");
+    if (!dashCkCache.has(key)) {
+      const { from, to } = ckPeriod(days);
+      const promise = Promise.all(names.map(async name => {
+        const src = checklistChartSource(name);
+        try {
+          const raw = await readChecklistRows(name, from, to);
+          const rows = ckDailyRows(src, raw);
+          const ok = rows.reduce((sum, row) => sum + (row.ok || 0), 0), bad = rows.reduce((sum, row) => sum + (row.bad || 0), 0);
+          return { name, title: ckTitle(name), src, raw, rows, ok, bad, conf: src.isStatus ? ckConformity(ok, bad) : null, error: null };
+        } catch (error) {
+          return { name, title: ckTitle(name), src, raw: [], rows: [], ok: 0, bad: 0, conf: null, error };
+        }
+      })).then(list => ({ list, from, to, days, ownerView }));
+      promise.catch(() => dashCkCache.delete(key));
+      dashCkCache.set(key, promise);
+    }
+    return dashCkCache.get(key);
+  }
+
+  async function renderDashChecklists(box) {
+    const userId = currentUserId;
+    const top = mk("div", "cc-toolbar cc-ck-top");
+    top.append(ccSegment("Período", [["7", "7 dias"], ["30", "30 dias"], ["90", "90 dias"]], String(dashCkDays), value => { dashCkDays = Number(value); renderDashboard(); }));
+    const refresh = mk("button", "btn-edit", "Atualizar dados");
+    refresh.type = "button";
+    refresh.addEventListener("click", () => { dashCkCache.clear(); renderDashboard(); });
+    top.append(refresh);
+    const overview = mk("section", "count-chart-card cc-ck-overview");
+    overview.append(mk("h3", "", "Visão geral dos checklists"), mk("p", "count-chart-subtitle", "Carregando registros…"));
+    const detail = mk("div", "cc-ck-detail");
+    box.append(top, overview, detail);
+
+    let result;
+    try { result = await dashChecklistData(dashCkDays); }
+    catch (error) {
+      if (!box.isConnected) return;
+      overview.replaceChildren(mk("h3", "", "Visão geral dos checklists"), mk("p", "hint", "Não foi possível carregar os checklists. " + friendlyError(error)));
+      return;
+    }
+    if (!overview.isConnected || dashTab !== "checklists" || currentUserId !== userId) return;
+    const { list, from, to, days, ownerView } = result;
+    if (!list.some(item => item.name === dashCkSelected)) {
+      const withData = list.filter(item => item.rows.length);
+      const worst = withData.filter(item => item.conf !== null).sort((a, b) => a.conf - b.conf)[0];
+      dashCkSelected = (worst || withData[0] || list[0]).name;
+    }
+
+    // ----- Visão geral -----
+    const statusList = list.filter(item => item.src.isStatus);
+    const okAll = statusList.reduce((sum, item) => sum + item.ok, 0), badAll = statusList.reduce((sum, item) => sum + item.bad, 0);
+    const confAll = ckConformity(okAll, badAll);
+    const filled = list.filter(item => item.rows.length).length;
+    const critical = statusList.filter(item => item.conf !== null).sort((a, b) => a.conf - b.conf)[0];
+    overview.replaceChildren(mk("h3", "", "Visão geral dos checklists"),
+      mk("p", "count-chart-subtitle", fmtDate(from) + " a " + fmtDate(to) + (ownerView ? " · registros da unidade" : "") + " · toque num checklist para ver o detalhe"));
+    const kpis = mk("div", "count-chart-kpis");
+    [[confAll === null ? "—" : confAll + "%", "conformidade geral"],
+     [chartNumber(badAll), badAll === 1 ? "não conformidade" : "não conformidades"],
+     [filled + " de " + list.length, "checklists com registro"],
+     [critical ? critical.conf + "%" : "—", critical ? "pior: " + critical.title : "sem dados de conformidade"]].forEach(([value, label], index) => {
+      const kpi = mk("div", "count-chart-kpi");
+      const strong = mk("strong", "", value);
+      if (index === 0 && confAll !== null) strong.style.color = ckConfColor(confAll);
+      kpi.append(strong, mk("span", "", label));
+      kpis.append(kpi);
+    });
+    const legend = mk("div", "count-chart-legend cc-static-legend");
+    const bars = mk("div", "cc-hbars");
+    const note = mk("p", "cc-insight");
+    overview.append(kpis,
+      ccSegment("Indicador", [["conf", "Conformidade"], ["days", "Dias preenchidos"], ["bad", "Não conformidades"]], dashCkMetric, value => { dashCkMetric = value; drawBars(); }),
+      legend, bars, note);
+    const errors = list.filter(item => item.error);
+    if (errors.length) overview.append(mk("p", "hint", "Sem acesso aos dados de: " + errors.map(item => item.title).join(", ") + "."));
+
+    function legendItem(color, text) { const span = mk("span"); span.append(ccDot(color), document.createTextNode(text)); return span; }
+    function drawBars() {
+      legend.replaceChildren();
+      bars.replaceChildren();
+      let sorted;
+      if (dashCkMetric === "conf") {
+        legend.append(legendItem(CK_GREEN, "Conformes"), legendItem(CK_RED, "Não conformes"), legendItem("var(--border)", "Sem itens de conformidade"));
+        sorted = [...list].sort((a, b) => (a.conf ?? 101) - (b.conf ?? 101) || b.rows.length - a.rows.length);
+      } else if (dashCkMetric === "days") {
+        legend.append(legendItem(CK_BLUE, "Dias com registro"));
+        sorted = [...list].sort((a, b) => a.rows.length - b.rows.length);
+      } else {
+        legend.append(legendItem(CK_RED, "Não conformidades no período"));
+        sorted = [...list].sort((a, b) => b.bad - a.bad || a.title.localeCompare(b.title, "pt-BR"));
+      }
+      const maxBad = Math.max(1, ...list.map(item => item.bad));
+      sorted.forEach(item => {
+        const button = mk("button", "cc-hbar");
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(item.name === dashCkSelected));
+        const head = mk("span", "count-chart-rank-label");
+        const track = mk("span", "count-chart-track cc-hbar-track");
+        track.setAttribute("aria-hidden", "true");
+        const fill = (width, color) => { const f = mk("span", "cc-seg-fill"); f.style.width = width + "%"; f.style.background = color; track.append(f); };
+        let right, cls = "";
+        if (item.error) { right = "sem acesso"; }
+        else if (dashCkMetric === "conf") {
+          if (item.conf === null) right = item.rows.length ? "só contagem · " + item.rows.length + " dia(s)" : "sem registro";
+          else {
+            right = item.conf + "% · " + item.bad + " NC";
+            cls = item.conf >= 90 ? "positive" : item.conf >= 70 ? "warning" : "negative";
+            const total = item.ok + item.bad;
+            fill(100 * item.ok / total, CK_GREEN); fill(100 * item.bad / total, CK_RED);
+          }
+        } else if (dashCkMetric === "days") {
+          right = item.rows.length + " de " + days + " dias (" + Math.round(100 * item.rows.length / days) + "%)";
+          fill(100 * item.rows.length / days, CK_BLUE);
+        } else {
+          right = item.src.isStatus ? item.bad + (item.bad === 1 ? " não conformidade" : " não conformidades") : "não se aplica";
+          if (item.bad) { fill(100 * item.bad / maxBad, CK_RED); cls = "negative"; }
+        }
+        head.append(mk("span", "", item.title), mk("strong", cls, right));
+        button.append(head, track);
+        button.setAttribute("aria-label", item.title + ": " + right + ". Ver detalhe.");
+        button.addEventListener("click", () => {
+          dashCkSelected = item.name;
+          bars.querySelectorAll(".cc-hbar").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+          drawDetail();
+          detail.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        bars.append(button);
+      });
+      if (dashCkMetric === "conf") {
+        note.textContent = critical
+          ? "Ordenado do pior para o melhor. Verde ≥ 90%, amarelo 70–89%, vermelho abaixo de 70%. Atenção maior em " + critical.title + " (" + critical.conf + "%)."
+          : "Ainda não há respostas Conforme/Não conforme no período.";
+      } else if (dashCkMetric === "days") {
+        const least = sorted.find(item => !item.error);
+        note.textContent = least ? "Ordenado de quem menos preencheu para quem mais preencheu. Menos preenchido: " + least.title + " (" + least.rows.length + " de " + days + " dias)." : "";
+      } else {
+        note.textContent = badAll ? "Total de " + badAll + " não conformidade(s) no período." : "Nenhuma não conformidade registrada no período.";
+      }
+    }
+    drawBars();
+
+    // ----- Detalhe do checklist selecionado -----
+    function drawDetail() {
+      const item = list.find(entry => entry.name === dashCkSelected);
+      detail.replaceChildren();
+      if (!item) return;
+      const { src, rows, raw } = item;
+      const byDate = new Map(rows.map(row => [row.date, row]));
+
+      // Calendário
+      const cal = mk("section", "count-chart-card");
+      cal.append(mk("h3", "", item.title), mk("p", "count-chart-subtitle", "Calendário de preenchimento · " + rows.length + " de " + days + " dias com registro"));
+      if (item.error) { cal.append(mk("p", "hint", "Não foi possível carregar este checklist. " + friendlyError(item.error))); detail.append(cal); return; }
+      const grid = mk("div", "cc-cal");
+      const info = mk("p", "cc-insight cc-cal-info", "Toque num dia para ver o resumo.");
+      info.setAttribute("aria-live", "polite");
+      ckDates(from, to).forEach(date => {
+        const row = byDate.get(date);
+        const cell = mk("button", "cc-cal-day");
+        cell.type = "button";
+        const pct = row && src.isStatus ? ckConformity(row.ok || 0, row.bad || 0) : null;
+        let text;
+        if (!row) { cell.classList.add("empty"); text = "sem registro"; }
+        else if (src.isStatus) {
+          cell.style.background = ckConfColor(pct);
+          text = (row.ok || 0) + " conformes, " + (row.bad || 0) + " não conformes" + (pct === null ? "" : " (" + pct + "%)");
+        } else {
+          cell.style.background = CK_BLUE;
+          text = src.series.map(({ key, label }) => label + ": " + chartNumber(row[key] || 0)).join(", ");
+        }
+        cell.append(mk("span", "cc-cal-wd", ccWeekday(date)), mk("strong", "", date.slice(8, 10)));
+        const sentence = ccWeekday(date) + ", " + fmtDate(date) + " — " + text;
+        cell.title = sentence;
+        cell.setAttribute("aria-label", sentence);
+        cell.addEventListener("click", () => {
+          grid.querySelectorAll(".cc-cal-day").forEach(c => c.classList.toggle("sel", c === cell));
+          info.textContent = sentence;
+        });
+        grid.append(cell);
+      });
+      const calLegend = mk("div", "count-chart-legend cc-static-legend");
+      if (src.isStatus) calLegend.append(legendItem(CK_GREEN, "≥ 90% conforme"), legendItem(CK_GOLD, "70–89%"), legendItem(CK_RED, "< 70%"), legendItem("var(--border)", "Sem registro"));
+      else calLegend.append(legendItem(CK_BLUE, "Com registro"), legendItem("var(--border)", "Sem registro"));
+      cal.append(calLegend, grid, info);
+      detail.append(cal);
+
+      // Evolução diária
+      const trend = mk("section");
+      const totals = src.series.map(({ key, label }) => ({ value: chartNumber(rows.reduce((sum, row) => sum + (row[key] || 0), 0)), label }));
+      if (src.isStatus) totals.unshift({ value: item.conf === null ? "—" : item.conf + "%", label: "de conformidade" });
+      renderCountTrendChart(trend, "Evolução por dia", fmtDate(from) + " a " + fmtDate(to), rows, src.series, totals, { defaultRange: days > 15 ? 15 : 0 });
+      detail.append(trend);
+
+      // Onde estão as falhas
+      if (!src.breakdown) return;
+      const agg = new Map();
+      raw.forEach(row => (src.breakdown(row) || []).forEach(part => {
+        const entry = agg.get(part.name) || { name: part.name, ok: 0, bad: 0, total: 0, extra: 0 };
+        entry.ok += part.ok || 0; entry.bad += part.bad || 0; entry.total += part.total || ((part.ok || 0) + (part.bad || 0)); entry.extra += part.extra || 0;
+        agg.set(part.name, entry);
+      }));
+      const statusRank = src.isStatus || item.name === "recebimento";
+      const ranked = [...agg.values()].sort(statusRank
+        ? (a, b) => b.bad - a.bad || (b.bad / Math.max(1, b.total)) - (a.bad / Math.max(1, a.total)) || a.name.localeCompare(b.name, "pt-BR")
+        : (a, b) => b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
+      const rankCard = mk("section", "count-chart-card");
+      rankCard.append(mk("h3", "", src.rankTitle || "Detalhe por item"));
+      const badWord = src.badLabel || "não conforme(s)";
+      const withBad = ranked.filter(entry => entry.bad > 0);
+      rankCard.append(mk("p", "count-chart-subtitle", statusRank
+        ? (withBad.length ? withBad.length + " de " + ranked.length + " itens tiveram " + badWord + " no período · toque para ver o detalhe" : "Nenhum item com " + badWord + " no período.")
+        : ranked.length + " itens no período · toque para ver o detalhe"));
+      if (!ranked.length) { rankCard.append(mk("p", "hint", "Sem registros no período.")); detail.append(rankCard); return; }
+      let mode = statusRank && withBad.length ? "bad" : "all", query = "", limit = 10;
+      const tools = mk("div", "cc-toolbar");
+      const search = mk("input");
+      search.type = "search"; search.placeholder = "Buscar item"; search.className = "cc-search";
+      search.setAttribute("aria-label", "Buscar item");
+      search.addEventListener("input", () => { query = search.value.trim().toLowerCase(); drawRank(); });
+      if (statusRank && withBad.length) tools.append(ccSegment("Exibir", [["bad", "Com falhas (" + withBad.length + ")"], ["all", "Todos (" + ranked.length + ")"]], mode, value => { mode = value; limit = 10; drawRank(); }));
+      tools.append(search);
+      const listEl = mk("ol", "count-chart-ranking cc-ranking");
+      const maxValue = Math.max(1, ...ranked.map(entry => statusRank ? entry.bad : entry.total));
+      function drawRank() {
+        const shown = (mode === "bad" ? withBad : ranked).filter(entry => !query || entry.name.toLowerCase().includes(query));
+        listEl.replaceChildren();
+        if (!shown.length) { listEl.append(mk("li", "hint", "Nenhum item encontrado.")); return; }
+        shown.slice(0, query ? 60 : limit).forEach(entry => {
+          const position = ranked.indexOf(entry) + 1;
+          const li = mk("li");
+          const button = mk("button", "cc-rank");
+          button.type = "button";
+          button.setAttribute("aria-expanded", "false");
+          const label = mk("span", "count-chart-rank-label");
+          const nameEl = mk("span", "cc-rank-name");
+          nameEl.append(mk("span", "cc-rank-pos", position + "º"), document.createTextNode(entry.name));
+          const pct = entry.total ? Math.round(100 * entry.bad / entry.total) : 0;
+          label.append(nameEl, mk("strong", statusRank && entry.bad ? "negative" : "",
+            statusRank ? entry.bad + " " + badWord + " · " + pct + "%" : entry.total + " registro(s)"));
+          const track = mk("span", "count-chart-track");
+          track.setAttribute("aria-hidden", "true");
+          const fillEl = mk("span", "count-chart-fill");
+          fillEl.style.width = (100 * (statusRank ? entry.bad : entry.total) / maxValue) + "%";
+          fillEl.style.background = statusRank ? CK_RED : CK_BLUE;
+          track.append(fillEl);
+          const more = mk("span", "cc-rank-more", statusRank
+            ? (src.badLabel ? entry.ok + " " + (src.okLabel || "ok") + " e " + entry.bad + " " + badWord : entry.ok + " conforme(s) e " + entry.bad + " não conforme(s)") +
+              " em " + entry.total + " verificação(ões) · " + pct + "% de falha"
+            : entry.total + " registro(s)" + (src.extraLabel ? " · " + entry.extra + " " + src.extraLabel : ""));
+          more.hidden = true;
+          button.append(label, track, more);
+          button.addEventListener("click", () => { more.hidden = !more.hidden; button.setAttribute("aria-expanded", String(!more.hidden)); });
+          li.append(button);
+          listEl.append(li);
+        });
+        const cap = query ? 60 : limit;
+        if (shown.length > cap) {
+          const li = mk("li");
+          const more = mk("button", "btn-edit", query ? "…e mais " + (shown.length - cap) + ". Refine a busca." : "Mostrar todos (" + shown.length + ")");
+          more.type = "button";
+          more.disabled = Boolean(query);
+          more.addEventListener("click", () => { limit = Infinity; drawRank(); });
+          li.append(more);
+          listEl.append(li);
+        }
+      }
+      drawRank();
+      rankCard.append(tools, listEl);
+      detail.append(rankCard);
+    }
+    drawDetail();
   }
 
   function renderSauceRankings(parent, rankingRows) {
