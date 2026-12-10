@@ -272,9 +272,6 @@
     .cc-cal-wd { font-size: 10px; font-weight: 600; opacity: .75; line-height: 1; }
     .cc-cal-day strong { font-size: 15px; line-height: 1.1; }
     .cc-cal-info { min-height: 19px; color: var(--text); }
-    .checklist-chart { margin: 12px 0 18px; }
-    .checklist-chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-    .checklist-chart-controls select { width: auto; }
     .section h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
     .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 30px; }
     .card-label { font-size: 12px; color: var(--muted); }
@@ -1319,7 +1316,6 @@ progress { accent-color:var(--accent); }
   <h2 id="checklistOpenTitle"></h2>
   <p id="checklistLocationWarning" class="sim warning" role="status" hidden></p>
   <p>Preencha o checklist e salve.</p>
-  <section id="checklistChart" class="checklist-chart" aria-label="Gráfico do checklist"></section>
 
   <div class="tab-panel" id="tab-temperatura" role="tabpanel">
 
@@ -3037,6 +3033,7 @@ progress { accent-color:var(--accent); }
     currentUser = null;
     currentUserId = null;
     currentEmail = "";
+    document.getElementById("dashContent")?.replaceChildren();
     updateGerencialAccess();
     isSpreadsheetOwner = false;
     isPlatformOwner = false;
@@ -3824,7 +3821,7 @@ progress { accent-color:var(--accent); }
       document.getElementById("sheetStockTable").hidden = true;
       document.getElementById("sheetStockTitle").textContent = name;
       document.getElementById("sheetStockHint").textContent = name === "Hortifruti"
-        ? "Preencha a contagem e a quantidade a pedir de cada produto."
+        ? "Informe somente a quantidade a pedir de cada produto."
         : "Contagem de estoque e sugestão de pedido";
       sheetStockOpen();
       window.scrollTo(0, 0);
@@ -6093,7 +6090,6 @@ progress { accent-color:var(--accent); }
     document.getElementById("gerencialHome").hidden = true;
     const view = document.getElementById("checklistOpenView");
     view.hidden = false;
-    renderChecklistChart(name);
     watchChecklistLocation();
     view.classList.remove("enter");
     void view.offsetWidth;
@@ -6518,7 +6514,10 @@ progress { accent-color:var(--accent); }
     const box = document.getElementById("dashContent");
     if (!box) return;
 
+    const chartsAllowed = canAccessGerencial();
+    if (!chartsAllowed && dashTab === "checklists") dashTab = "resumo";
     document.querySelectorAll("#dashTabs .tab").forEach(t => {
+      if (t.dataset.dtab === "checklists") { t.hidden = !chartsAllowed; t.style.display = chartsAllowed ? "" : "none"; }
       const active = t.dataset.dtab === dashTab;
       t.classList.toggle("active", active);
       t.setAttribute("aria-selected", active ? "true" : "false");
@@ -6805,6 +6804,7 @@ progress { accent-color:var(--accent); }
     series: [{ key, label, color, better?: "up" | "down" }]
   */
   function renderCountTrendChart(card, title, subtitle, allRows, series, kpis, opts = {}) {
+    if (!canAccessGerencial()) return;
     card.classList.add("count-chart-card");
     card.replaceChildren(mk("h3", "", title), mk("p", "count-chart-subtitle", subtitle));
     if (!allRows.length) {
@@ -7146,7 +7146,7 @@ progress { accent-color:var(--accent); }
     applyRange();
   }
 
-  /* ---------- Fontes de dados dos checklists (usadas no gráfico de cada checklist e na aba Checklists do Dashboard) ---------- */
+  /* ---------- Fontes de dados dos checklists (usadas na aba Checklists do Dashboard) ---------- */
   const CK_GREEN = "#74d4bd", CK_RED = "#f2a29d", CK_GOLD = "#f0bb70", CK_BLUE = "#98c6fa";
   const CK_STATUS_SERIES = [{ key: "ok", label: "Conformes", color: CK_GREEN, better: "up" }, { key: "bad", label: "Não conformes", color: CK_RED, better: "down" }];
   function ckTally(items, value) { return Array.isArray(items) ? items.filter(item => item === value).length : 0; }
@@ -7219,7 +7219,7 @@ progress { accent-color:var(--accent); }
     };
   }
 
-  // Lê os registros de um checklist entre duas datas, com a mesma regra de permissão do gráfico do checklist.
+  // Lê os registros de um checklist entre duas datas, com as regras de permissão do Dashboard.
   async function readChecklistRows(name, from, to, isCurrent = () => true) {
     const src = checklistChartSource(name);
     const userId = currentUserId;
@@ -7287,59 +7287,6 @@ progress { accent-color:var(--accent); }
   function ckConformity(ok, bad) { return ok + bad ? Math.round(100 * ok / (ok + bad)) : null; }
   function ckConfColor(pct) { return pct === null ? CK_BLUE : pct >= 90 ? CK_GREEN : pct >= 70 ? CK_GOLD : CK_RED; }
 
-  function renderChecklistChart(name) {
-    const root = document.getElementById("checklistChart");
-    const filters = mk("div", "checklist-chart-controls");
-    const period = mk("select"), refresh = mk("button", "btn-edit", "Atualizar gráfico");
-    period.id = "checklistChartPeriod";
-    const label = mk("label", "", "Período do gráfico");
-    label.htmlFor = period.id;
-    [7, 30, 90].forEach(days => {
-      const option = mk("option", "", "Últimos " + days + " dias");
-      option.value = days;
-      period.append(option);
-    });
-    refresh.type = "button";
-    filters.append(label, period, refresh);
-    const card = mk("div", "count-chart-card");
-    card.setAttribute("aria-live", "polite");
-    root.replaceChildren(filters, card);
-    const src = checklistChartSource(name);
-    let request = 0;
-    async function load() {
-      const id = ++request;
-      const userId = currentUserId;
-      const days = Number(period.value);
-      const { from, to: today } = ckPeriod(days);
-      const ownerView = isPlatformOwner && platformOwnerData && !isGerencialPersonalMode;
-      const subtitle = fmtDate(from) + " a " + fmtDate(today) + (ownerView ? " · registros da unidade" : src.ownOnly ? " · registros da sua conta" : " · registros da unidade");
-      card.replaceChildren(mk("h3", "", "Histórico do checklist"), mk("p", "count-chart-subtitle", "Carregando dados…"));
-      const isCurrent = () => id === request && root.contains(card) && currentUserId === userId;
-      try {
-        const data = await readChecklistRows(name, from, today, isCurrent);
-        if (!isCurrent()) return;
-        const rows = ckDailyRows(src, data);
-        const totals = src.series.map(({ key, label }) => ({
-          value: chartNumber(rows.reduce((sum, row) => sum + (row[key] || 0), 0)),
-          label
-        }));
-        if (src.isStatus) {
-          const ok = rows.reduce((sum, row) => sum + (row.ok || 0), 0), bad = rows.reduce((sum, row) => sum + (row.bad || 0), 0);
-          totals.push({ value: ok + bad ? ckConformity(ok, bad) + "%" : "—", label: "de conformidade no período" });
-        }
-        totals.push({ value: rows.length + " de " + days, label: "dias com registro" });
-        renderCountTrendChart(card, "Histórico do checklist", subtitle, rows, src.series, totals, { defaultRange: 15 });
-      } catch (error) {
-        if (!isCurrent()) return;
-        card.replaceChildren(mk("h3", "", "Histórico do checklist"),
-          mk("p", "hint", "Não foi possível carregar o gráfico. " + friendlyError(error)));
-      }
-    }
-    period.addEventListener("change", load);
-    refresh.addEventListener("click", load);
-    load();
-  }
-
   /* ---------- Dashboard: aba Checklists ---------- */
   let dashCkDays = 30, dashCkSelected = "", dashCkMetric = "conf";
   const dashCkCache = new Map();
@@ -7372,6 +7319,7 @@ progress { accent-color:var(--accent); }
   }
 
   async function renderDashChecklists(box) {
+    if (!canAccessGerencial()) return;
     const userId = currentUserId;
     const top = mk("div", "cc-toolbar cc-ck-top");
     top.append(ccSegment("Período", [["7", "7 dias"], ["30", "30 dias"], ["90", "90 dias"]], String(dashCkDays), value => { dashCkDays = Number(value); renderDashboard(); }));
@@ -7391,7 +7339,7 @@ progress { accent-color:var(--accent); }
       overview.replaceChildren(mk("h3", "", "Visão geral dos checklists"), mk("p", "hint", "Não foi possível carregar os checklists. " + friendlyError(error)));
       return;
     }
-    if (!overview.isConnected || dashTab !== "checklists" || currentUserId !== userId) return;
+    if (!overview.isConnected || !canAccessGerencial() || dashTab !== "checklists" || currentUserId !== userId) return;
     const { list, from, to, days, ownerView } = result;
     if (!list.some(item => item.name === dashCkSelected)) {
       const withData = list.filter(item => item.rows.length);
@@ -7625,6 +7573,7 @@ progress { accent-color:var(--accent); }
   }
 
   function renderSauceRankings(parent, rankingRows) {
+    if (!canAccessGerencial()) return;
     const section = mk("div", "cc-rank-section");
     section.append(mk("h4", "cc-rank-title", "Mais e menos vendidos"),
       mk("div", "count-chart-subtitle", "Vendas somadas nas contagens salvas · toque num molho para ver o detalhe"));
@@ -7703,6 +7652,7 @@ progress { accent-color:var(--accent); }
 
   /* Gráfico de barras horizontais por lacuna (aba Resumo). Toque numa barra abre a lacuna na aba Estoque. */
   function renderGroupChart(parent, perGroup) {
+    if (!canAccessGerencial()) return;
     if (!perGroup.length) return;
     const box = mk("div", "count-chart-card cc-groups");
     const metricsDef = {
@@ -7774,6 +7724,7 @@ progress { accent-color:var(--accent); }
   }
 
   function generateDashCountsPdf() {
+    if (!canAccessGerencial()) return;
     const JsPDF = window.jspdf && window.jspdf.jsPDF;
     if (!JsPDF) { alert("Biblioteca de PDF indisponível. Conecte-se à internet e tente novamente."); return; }
     const doc = new JsPDF({ unit: "pt", format: "a4", orientation: "landscape" });
@@ -7811,6 +7762,7 @@ progress { accent-color:var(--accent); }
   }
 
   async function renderDashCountCharts(parent) {
+    if (!canAccessGerencial()) return;
     const grid = document.createElement("div"); grid.className = "count-chart-grid";
     const quoteCard = document.createElement("section"); quoteCard.className = "count-chart-card"; quoteCard.innerHTML = '<h3>Cotação</h3><div class="count-chart-subtitle">Carregando contagens...</div>';
     const sauceCard = document.createElement("section"); sauceCard.className = "count-chart-card"; sauceCard.innerHTML = '<h3>Molhos</h3><div class="count-chart-subtitle">Carregando contagens...</div>';
@@ -7828,7 +7780,7 @@ progress { accent-color:var(--accent); }
       ]);
       if (quoteResult.error) throw quoteResult.error;
       if (sauceResult.error) throw sauceResult.error;
-      if (!grid.isConnected) return;
+      if (!grid.isConnected || !canAccessGerencial()) return;
       const quoteDays = new Map(), hortifrutiDays = new Map();
       (quoteResult.data || []).filter(row => row && row.count_date).forEach(session => {
         const days = session.category === "Contagem de Hortifruti" ? hortifrutiDays : quoteDays;
@@ -7850,9 +7802,9 @@ progress { accent-color:var(--accent); }
 
       const hortifrutiRows = [...hortifrutiDays.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-30);
       const hortifrutiLatest = hortifrutiRows.at(-1);
-      renderCountTrendChart(hortifrutiCard, "Hortifruti", "Produtos contados e produtos com pedido · últimos registros", hortifrutiRows,
-        [{ key: "checked", label: "Contados", color: "#74d4bd" }, { key: "toOrder", label: "Com pedido", color: "#f0bb70" }],
-        [{ value: hortifrutiLatest?.checked ?? "—", label: "contados na última data" }, { value: hortifrutiLatest?.toOrder ?? "—", label: "itens a pedir na última data" }], { defaultRange: 7 });
+      renderCountTrendChart(hortifrutiCard, "Hortifruti", "Produtos com pedido · últimos registros", hortifrutiRows,
+        [{ key: "toOrder", label: "Com pedido", color: "#f0bb70" }],
+        [{ value: hortifrutiLatest?.toOrder ?? "—", label: "itens a pedir na última data" }], { defaultRange: 7 });
 
       const sauceDays = new Map();
       const sauceRankings = new Map();
@@ -7879,7 +7831,7 @@ progress { accent-color:var(--accent); }
         [{ value: sauceLatest ? sauceLatest.sales.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—", label: "vendas na última data" }, { value: sauceLatest ? sauceLatest.order.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—", label: "unidades pedidas" }], { defaultRange: 7 });
       renderSauceRankings(sauceCard, dashboardSauceRankingRows);
     } catch (error) {
-      if (!grid.isConnected) return;
+      if (!grid.isConnected || !canAccessGerencial()) return;
       [quoteCard, sauceCard, hortifrutiCard].forEach(card => { const subtitle = card.querySelector(".count-chart-subtitle"); if (subtitle) subtitle.textContent = "Não foi possível carregar os dados: " + friendlyError(error); });
     }
   }
@@ -8005,7 +7957,7 @@ progress { accent-color:var(--accent); }
 
     // Por lacuna
     const tableSec = dashSection("{folder} Por lacuna");
-    tableSec.appendChild(mk("div", "hint", "Toque numa lacuna (no gráfico ou na tabela) para ver e editar os produtos dela."));
+    tableSec.appendChild(mk("div", "hint", canAccessGerencial() ? "Toque numa lacuna (no gráfico ou na tabela) para ver e editar os produtos dela." : "Toque numa lacuna na tabela para ver e editar os produtos dela."));
     renderGroupChart(tableSec, perGroup);
     const wrap = mk("div", "table-wrap");
     const table = mk("table", "dash-table");
@@ -10704,11 +10656,13 @@ async function sheetStockOpen() {
   sheetStockLoadedDate = selectedDate;
   const isCurrent = () => request === sheetStockLoadRequest && catalog === sheetStockCatalog();
   const saveBtn = document.getElementById("sheetStockSave");
+  const orderOnly = catalog === HORTIFRUTI_STOCK;
+  saveBtn.textContent = orderOnly ? "Salvar pedido" : "Salvar contagem";
   saveBtn.disabled = true;
   sheetStockValues = {}; sheetStockDirty = false;
   let localDraftRestored = false;
-  const box = document.getElementById("sheetStockTable"); box.hidden = false; box.replaceChildren(mk("div", "loading", "Carregando contagem salva..."));
-  sheetStockStatus("Carregando contagens...", "hint");
+  const box = document.getElementById("sheetStockTable"); box.hidden = false; box.replaceChildren(mk("div", "loading", orderOnly ? "Carregando pedido salvo..." : "Carregando contagem salva..."));
+  sheetStockStatus(orderOnly ? "Carregando pedidos..." : "Carregando contagens...", "hint");
   try {
     const categories = Object.keys(catalog);
     const results = isPlatformOwner && platformOwnerData && !isGerencialPersonalMode
@@ -10778,7 +10732,7 @@ async function sheetStockSave() {
   sheetStockStatus("Salvando...", "hint");
   try {
     const payloads = Object.keys(catalog).map(category => {
-      const countFields = ["stock", "order"].concat((SHEET_SUPPLIERS[category] || []).map((_, i) => "supplier_" + i));
+      const countFields = (catalog === HORTIFRUTI_STOCK ? ["order"] : ["stock", "order"]).concat((SHEET_SUPPLIERS[category] || []).map((_, i) => "supplier_" + i));
       const items = catalog[category].map((product, source_index) => {
         const item = { ...((sheetStockValues[category] || {})[String(source_index)] || {}), product, source_index };
         countFields.forEach(field => { item[field] = sheetStockParseCount(item[field], product, field); });
@@ -10790,7 +10744,7 @@ async function sheetStockSave() {
     if (error) throw error;
     sheetStockDirty = false;
     try { localStorage.removeItem(sheetStockDraftKey(date)); } catch (_) {}
-    sheetStockStatus("Contagem salva na nuvem.", "positive");
+    sheetStockStatus(catalog === HORTIFRUTI_STOCK ? "Pedido salvo na nuvem." : "Contagem salva na nuvem.", "positive");
   } catch (error) { sheetStockSaveDraft(date); sheetStockStatus("A nuvem não confirmou o salvamento. O rascunho foi mantido neste aparelho. " + friendlyError(error), "negative"); }
   controls.forEach(control => { control.disabled = false; });
   box.inert = false;
@@ -10803,7 +10757,7 @@ function quotePdfDrawTables(doc, groups, date, responsible, hortifruti = false) 
   let ys = [startY, startY], needsFreshPage = false;
   function drawHeader() {
     doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(25, 28, 32);
-    doc.text(hortifruti ? "CONTAGEM DE HORTIFRUTI" : "COTA\u00c7\u00c3O", margin, 23);
+    doc.text(hortifruti ? "PEDIDO DE HORTIFRUTI" : "COTA\u00c7\u00c3O", margin, 23);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(80, 84, 90);
     doc.text("Data: " + fmtDate(date) + "   |   Respons\u00e1vel: " + (responsible || ""), margin, 37);
   }
@@ -10819,10 +10773,11 @@ function quotePdfDrawTables(doc, groups, date, responsible, hortifruti = false) 
     }
     doc.setFont("helvetica", "bold"); doc.setFontSize(6.5); doc.setTextColor(25, 28, 32);
     doc.text(String(group.category).toUpperCase(), xs[col], ys[col] + 7);
-    const head = [["PRODUTOS", hortifruti ? "CONTAGEM" : "ESTOQUE", hortifruti ? "PEDIDO" : "PEDIR"].concat(suppliers)];
-    const body = items.map(item => [item.product, quoteDisplay(item.stock), quoteDisplay(item.order), ...suppliers.map((_, i) => quoteDisplay(item["supplier_" + i]))]);
+    const head = [(hortifruti ? ["PRODUTOS", "PEDIDO"] : ["PRODUTOS", "ESTOQUE", "PEDIR"]).concat(suppliers)];
+    const body = items.map(item => [item.product, ...(hortifruti ? [] : [quoteDisplay(item.stock)]), quoteDisplay(item.order), ...suppliers.map((_, i) => quoteDisplay(item["supplier_" + i]))]);
     const columnStyles = { 0: { cellWidth: 120 }, 1: { cellWidth: 34, halign: "center" }, 2: { cellWidth: 34, halign: "center" } };
-    suppliers.forEach((_, i) => { columnStyles[i + 3] = { cellWidth: 26, halign: "center" }; });
+    if (hortifruti) delete columnStyles[2];
+    suppliers.forEach((_, i) => { columnStyles[i + (hortifruti ? 2 : 3)] = { cellWidth: 26, halign: "center" }; });
     const pagesBefore = doc.internal.getNumberOfPages();
     doc.autoTable({
       startY: ys[col] + 10, theme: "grid", tableWidth: "auto",
@@ -11357,12 +11312,12 @@ function quoteCardsRender(box){
  const hortifruti = catalog === HORTIFRUTI_STOCK;
  const all=Object.entries(catalog).flatMap(([category,items])=>items.map((product,index)=>({category,product,index}))); let category='', query='', visible=[], pos=0, busy=false;
  const make=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls||'';if(txt!=null)e.textContent=txt;return e};
- box.replaceChildren(); const summary=make('div','q-summary'), ring=make('div','q-ring'), percent=make('strong'), info=make('div','q-summary-text'), progress=make('div'), total=make('div','q-stat'), done=make('div','q-stat'), doneNum=make('strong');ring.append(percent);info.append(make('strong','','Progresso da contagem'),progress);total.append(make('span','','Total de itens'),make('strong','',all.length));done.append(make('span','','Concluídos'),doneNum);summary.append(ring,info,total,done);box.append(summary);
+ box.replaceChildren(); const summary=make('div','q-summary'), ring=make('div','q-ring'), percent=make('strong'), info=make('div','q-summary-text'), progress=make('div'), total=make('div','q-stat'), done=make('div','q-stat'), doneNum=make('strong');ring.append(percent);info.append(make('strong','',hortifruti?'Progresso do pedido':'Progresso da contagem'),progress);total.append(make('span','','Total de itens'),make('strong','',all.length));done.append(make('span','','Concluídos'),doneNum);summary.append(info,total,done);box.append(summary);
  const filters=make('div','q-filters'), search=make('input','q-search'), list=make('div','q-list'), nav=make('div','q-nav'), prev=make('button','','‹'), counter=make('span'), next=make('button','','›'), save=make('button','q-next','Salvar e avançar');search.placeholder='Buscar produto...';search.type='search';search.setAttribute('aria-label','Buscar produto');[prev,next,save].forEach(b=>b.type='button');prev.setAttribute('aria-label','Produto anterior');next.setAttribute('aria-label','Próximo produto');nav.append(prev,counter,next,save);box.append(filters,search,list,nav);
- function update(){const n=all.filter(r=>{const v=sheetStockValues[r.category]?.[String(r.index)]?.stock;try{return sheetStockParseCount(v,r.product,'estoque')!==null}catch{return false}}).length;const pct=all.length?Math.round(n/all.length*100):0;percent.textContent=pct+'%';ring.style.setProperty('--pct',pct+'%');progress.textContent=n+' de '+all.length+' produtos';doneNum.textContent=n;}
- function select(i,scroll=false){pos=Math.max(0,Math.min(i,visible.length-1));const cards=[...list.children];cards.forEach((c,j)=>c.classList.toggle('active',j===pos));counter.textContent=visible.length?(pos+1)+' de '+visible.length:'0 de 0';prev.disabled=busy||pos===0;next.disabled=busy||pos>=visible.length-1;save.disabled=busy||!visible.length;save.textContent=pos===visible.length-1?'Salvar contagem':'Salvar e avançar';if(scroll&&cards[pos]){cards[pos].classList.remove('q-flash');void cards[pos].offsetWidth;cards[pos].classList.add('q-flash');cards[pos].scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});cards[pos].querySelector('input')?.focus({preventScroll:true});}}
- function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product, hortifruti);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[['stock',hortifruti?'Contagem':'Estoque'],['order',hortifruti?'Pedido':'Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
- (hortifruti ? [] : ['',...Object.keys(catalog)]).forEach(c=>{const b=make('button',c?'':'active',c||'Todos');b.type='button';b.onclick=()=>{category=c;[...filters.children].forEach(x=>x.classList.toggle('active',x===b));render()};filters.append(b)});search.oninput=()=>{query=search.value.trim().toLocaleLowerCase('pt-BR');render()};prev.onclick=()=>select(pos-1,true);next.onclick=()=>select(pos+1,true);save.onclick=async()=>{if(busy)return;const r=visible[pos];if(!r)return;try{if(sheetStockParseCount(sheetStockValues[r.category]?.[String(r.index)]?.stock,r.product,'estoque')===null){sheetStockStatus(hortifruti ? 'Informe a contagem, inclusive zero, antes de avançar.' : 'Informe o estoque, inclusive zero, antes de avançar.', 'warning');list.children[pos]?.querySelector('input')?.focus();return}}catch(e){sheetStockStatus(e.message,'negative');return}busy=true;select(pos);try{await sheetStockSave();if(!sheetStockDirty&&pos<visible.length-1)select(pos+1,true)}finally{busy=false;select(pos);update()}};render();
+ function update(){const n=all.filter(r=>{const v=sheetStockValues[r.category]?.[String(r.index)]?.[hortifruti?'order':'stock'];try{return sheetStockParseCount(v,r.product,hortifruti?'pedido':'estoque')!==null}catch{return false}}).length;const pct=all.length?Math.round(n/all.length*100):0;percent.textContent=pct+'%';ring.style.setProperty('--pct',pct+'%');progress.textContent=n+' de '+all.length+' produtos';doneNum.textContent=n;}
+ function select(i,scroll=false){pos=Math.max(0,Math.min(i,visible.length-1));const cards=[...list.children];cards.forEach((c,j)=>c.classList.toggle('active',j===pos));counter.textContent=visible.length?(pos+1)+' de '+visible.length:'0 de 0';prev.disabled=busy||pos===0;next.disabled=busy||pos>=visible.length-1;save.disabled=busy||!visible.length;save.textContent=pos===visible.length-1?(hortifruti?'Salvar pedido':'Salvar contagem'):'Salvar e avançar';if(scroll&&cards[pos]){cards[pos].classList.remove('q-flash');void cards[pos].offsetWidth;cards[pos].classList.add('q-flash');cards[pos].scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});cards[pos].querySelector('input')?.focus({preventScroll:true});}}
+ function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product, hortifruti);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[...(hortifruti?[]:[['stock','Estoque']]),['order',hortifruti?'Pedido':'Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
+ (hortifruti ? [] : ['',...Object.keys(catalog)]).forEach(c=>{const b=make('button',c?'':'active',c||'Todos');b.type='button';b.onclick=()=>{category=c;[...filters.children].forEach(x=>x.classList.toggle('active',x===b));render()};filters.append(b)});search.oninput=()=>{query=search.value.trim().toLocaleLowerCase('pt-BR');render()};prev.onclick=()=>select(pos-1,true);next.onclick=()=>select(pos+1,true);save.onclick=async()=>{if(busy)return;const r=visible[pos];if(!r)return;try{if(sheetStockParseCount(sheetStockValues[r.category]?.[String(r.index)]?.[hortifruti?'order':'stock'],r.product,hortifruti?'pedido':'estoque')===null){sheetStockStatus(hortifruti ? 'Informe a quantidade do pedido, inclusive zero, antes de avançar.' : 'Informe o estoque, inclusive zero, antes de avançar.', 'warning');list.children[pos]?.querySelector('input')?.focus();return}}catch(e){sheetStockStatus(e.message,'negative');return}busy=true;select(pos);try{await sheetStockSave();if(!sheetStockDirty&&pos<visible.length-1)select(pos+1,true)}finally{busy=false;select(pos);update()}};render();
 }
 </script>
 </body>
