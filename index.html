@@ -1269,7 +1269,6 @@ progress { accent-color:var(--accent); }
   <h2>Gerencial</h2>
   <p>Checklists e controles gerenciais do estabelecimento.</p>
   <p id="gerencialPermissionNote" class="gerencial-permission-note" hidden>Acesso para preenchimento restrito a Rafael e Antonio. Os nomes dos módulos permanecem visíveis para os demais usuários.</p>
-  <section id="personalAutomation" class="settings" hidden></section>
   <div class="modules" id="gerencialGroups">
 <button type="button" class="module" data-check="temperatura">
       <div class="module-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><circle cx="12" cy="17" r="1.2"/></svg></div>
@@ -1932,46 +1931,8 @@ progress { accent-color:var(--accent); }
     document.querySelectorAll("#checklistGroups .module").forEach(b => { b.disabled = !checklistAllowed(b.dataset.check); });
     if (timedOpenName && !document.getElementById("checklistOpenView").hidden && !checklistAllowed(timedOpenName, timedOpenDate)) closeChecklist();
   }
-  // Preparação pessoal: não grava medições, avaliações ou assinaturas automaticamente.
-  function personalAutomationAllowed() {
-    return !!currentUserId && String(currentEmail || "").trim().toLowerCase() === "rafaelromulo322@gmail.com";
-  }
-  let personalDrafts = [];
-  let personalDraftRequest = 0;
-  const personalDraftKeys = {temperatura:"temperatura",limpeza:"limpeza",higiene:"condicoes_higiene",higienizacao:"higienizacao_semanal",cozimento:"cozimento",reaquecimento:"reaquecimento"};
-  function personalPreparationEnabled(name) {
-    return personalAutomationAllowed() && personalDrafts.some(r => r.checklist_key === personalDraftKeys[name] && r.checklist_date === checklistClock().date);
-  }
-  async function renderPersonalAutomation() {
-    const root = document.getElementById("personalAutomation");
-    if (!root) return;
-    const request = ++personalDraftRequest, uid = currentUserId;
-    personalDrafts = [];
-    root.hidden = !personalAutomationAllowed();
-    root.replaceChildren();
-    if (root.hidden) return;
-    const title = document.createElement("h3"); title.textContent = "Automação de Checklists"; root.append(title);
-    const note = document.createElement("p"); note.textContent = "Consultando preparação automática no Supabase…"; root.append(note);
-    const refresh = document.createElement("button"); refresh.type="button"; refresh.textContent="Atualizar"; refresh.onclick=renderPersonalAutomation; root.append(refresh);
-    try {
-      const {data,error} = await supabaseClient.from("operatto_checklist_drafts").select("checklist_key,checklist_date").eq("user_id",uid).eq("checklist_date",checklistClock().date);
-      if(request!==personalDraftRequest || uid!==currentUserId || !personalAutomationAllowed()) return;
-      if(error) throw error;
-      personalDrafts=data||[];
-      note.textContent="Preparação agendada às 06h. Abra os formulários para registrar e confirmar os dados reais. A preparação não comprova conclusão.";
-      const modules = [["temperatura","Temperatura"],["limpeza","Limpeza"],["higiene","Condições de higiene"],["higienizacao","Higienização semanal"],["cozimento","Cozimento"],["reaquecimento","Reaquecimento"]];
-      modules.forEach(([key,label])=>{
-        const row=document.createElement("div"); row.className="panel-row";
-        const text=document.createElement("span"); text.textContent=label+" — "+(personalPreparationEnabled(key)?"Preparação disponível":"Sem preparação agendada hoje");
-        const button=document.createElement("button"); button.type="button"; button.className="btn-edit"; button.textContent="Abrir formulário"; button.disabled=!personalPreparationEnabled(key);
-        button.onclick=()=>{if(personalPreparationEnabled(key)) openChecklist(key==="reaquecimento"?"cozimento":key,key);};
-        row.append(text,button); root.append(row);
-      });
-    } catch(error) { if(request===personalDraftRequest && uid===currentUserId) note.textContent="Não foi possível consultar a automação: "+friendlyError(error); }
-  }
   function updateGerencialAccess() {
     updateChecklistTime();
-    renderPersonalAutomation();
     const allowed = canAccessGerencial();
     const note = document.getElementById("gerencialPermissionNote");
     if (note) note.hidden = allowed;
@@ -2411,7 +2372,6 @@ progress { accent-color:var(--accent); }
       void home.offsetWidth;
       home.classList.add("home-animate");
     }
-    if (navName === "gerencial") renderPersonalAutomation();
     if (name === "dashboard") renderDashboard();
     if (name === "overview") renderOverview();
     if (name === "owner") loadOwnerCenter();
@@ -6086,7 +6046,7 @@ progress { accent-color:var(--accent); }
       tempError = friendlyError(error);
       setTempStatus("Não foi possível carregar os dados da conta: " + tempError, "negative");
     }
-  }  async function openChecklist(name, preparationKind = name) {
+  }  async function openChecklist(name) {
     if (!checklistAllowed(name)) { updateChecklistTime(); return; }
     if (checklistOpening || (GERENCIAL_CHECKLISTS.has(name) && !canAccessGerencial())) return;
     checklistOpening = true;
@@ -6108,28 +6068,15 @@ progress { accent-color:var(--accent); }
     checklistOpening = false;
     if (userId !== currentUserId || !checklistAllowed(name)) return;
     rich(document.getElementById("checklistOpenTitle"), CHECKLIST_TITLES[name] || "Checklist");
-    const prepare = personalPreparationEnabled(preparationKind) && checklistClock().hour >= 6;
-    if (name === "cozimento" && typeof ckOpen === "function") {
-      if (prepare) {
-        await cookLoadDate(checklistClock().date);
-        if (session !== checklistLocationSession || userId !== currentUserId) return;
-        const form = ckEl("ckForm");
-        if (!form.ckTemp.value && !form.ckProduct.value) {
-          form.ckCond.value = preparationKind === "reaquecimento" ? "Reaquecimento" : "Cozimento";
-          form.ckResp.value = currentUser || "";
-          cookSuggest();
-        }
-      } else ckOpen();
-    }
+    if (name === "cozimento" && typeof ckOpen === "function") ckOpen();
     if (name === "oleo" && typeof olOpen === "function") olOpen();
-    if (name === "temperatura" && typeof temperatureMonthlyOpen === "function") { if (prepare && tempMonthChanged.size) { /* Preserve as alterações em memória. */ } else { if (prepare) tempMonthRef = checklistClock().date.slice(0,7); temperatureMonthlyOpen(); } }
+    if (name === "temperatura" && typeof temperatureMonthlyOpen === "function") temperatureMonthlyOpen();
     if (name === "gordura" && typeof greaseOpen === "function") greaseOpen();
     if (name === "limpeza" && window.operattoLimpeza && typeof window.operattoLimpeza.abrir === "function") window.operattoLimpeza.abrir();
     const isSheetChecklist = SHEET_CHECKLISTS[name] || ["abertura", "fechamento_casa", "recebimento", "manutencao"].includes(name);
     if (isSheetChecklist) renderSheetChecklist(name);
     else if (name === "higienizacao") renderHigienizacaoChecklist();
-    else if (name === "higiene") { await renderHygieneChecklist(); if (prepare && userId === currentUserId && session === checklistLocationSession) { const field = document.getElementById("hygieneResponsible"); if (field && !field.value) { field.value = currentUser || ""; field.dispatchEvent(new Event("input", {bubbles:true})); } } }
-    if (session !== checklistLocationSession || userId !== currentUserId) return;
+    else if (name === "higiene") renderHygieneChecklist();
     document.querySelectorAll("#checklistOpenView .tab-panel").forEach(p => {
       const show = p.id === (isSheetChecklist || name === "higiene" || name === "higienizacao" ? "tab-planilha" : "tab-" + name);
       p.hidden = !show;
