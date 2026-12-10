@@ -1269,6 +1269,7 @@ progress { accent-color:var(--accent); }
   <h2>Gerencial</h2>
   <p>Checklists e controles gerenciais do estabelecimento.</p>
   <p id="gerencialPermissionNote" class="gerencial-permission-note" hidden>Acesso para preenchimento restrito a Rafael e Antonio. Os nomes dos módulos permanecem visíveis para os demais usuários.</p>
+  <section id="personalAutomation" class="settings" hidden></section>
   <div class="modules" id="gerencialGroups">
 <button type="button" class="module" data-check="temperatura">
       <div class="module-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><circle cx="12" cy="17" r="1.2"/></svg></div>
@@ -1931,8 +1932,38 @@ progress { accent-color:var(--accent); }
     document.querySelectorAll("#checklistGroups .module").forEach(b => { b.disabled = !checklistAllowed(b.dataset.check); });
     if (timedOpenName && !document.getElementById("checklistOpenView").hidden && !checklistAllowed(timedOpenName, timedOpenDate)) closeChecklist();
   }
+  // Preparação pessoal: não grava medições, avaliações ou assinaturas automaticamente.
+  function personalAutomationAllowed() {
+    return !!currentUserId && String(currentEmail || "").trim().toLowerCase() === "rafaelromulo322@gmail.com";
+  }
+  function personalAutomationPrefs() {
+    if (!personalAutomationAllowed()) return {};
+    try { return JSON.parse(localStorage.getItem("operatto:personal-preparation:" + currentUserId) || "{}"); } catch (_) { return {}; }
+  }
+  function personalPreparationEnabled(name) { return personalAutomationAllowed() && personalAutomationPrefs()[name] === true; }
+  function renderPersonalAutomation() {
+    const root = document.getElementById("personalAutomation");
+    if (!root) return;
+    root.hidden = !personalAutomationAllowed();
+    root.replaceChildren();
+    if (root.hidden) return;
+    const title = document.createElement("h3"); title.textContent = "Automação de Checklists"; root.append(title);
+    const note = document.createElement("p"); note.textContent = "Preparação pessoal a partir das 06h, ao acessar o sistema. Nenhuma medição ou avaliação é registrada sem conferência."; root.append(note);
+    const modules = [["temperatura","Temperatura"],["limpeza","Limpeza"],["higiene","Condições de higiene (semanal)"],["higienizacao","Higienização semanal"],["cozimento","Cozimento"],["reaquecimento","Reaquecimento"]];
+    const prefs = personalAutomationPrefs();
+    modules.forEach(([key,label]) => {
+      const row = document.createElement("div"); row.className = "row";
+      const l = document.createElement("label"), input = document.createElement("input"); input.type = "checkbox"; input.checked = prefs[key] === true; input.style.width = "auto";
+      input.addEventListener("change", () => { if (!personalAutomationAllowed()) return; const next = personalAutomationPrefs(); next[key] = input.checked; try { localStorage.setItem("operatto:personal-preparation:" + currentUserId, JSON.stringify(next)); } catch (_) { input.checked = !input.checked; alert("Não foi possível guardar a preferência neste aparelho."); } });
+      l.append(input, document.createTextNode(" " + label)); row.append(l);
+      const b = document.createElement("button"); b.type = "button"; b.textContent = "Preparar";
+      b.addEventListener("click", () => { if (!personalPreparationEnabled(key)) { alert("Ative a preparação deste módulo."); return; } if (checklistClock().hour < 6) { alert("Preparação disponível a partir das 06h."); return; } openChecklist(key === "reaquecimento" ? "cozimento" : key, key); });
+      row.append(b); root.append(row);
+    });
+  }
   function updateGerencialAccess() {
     updateChecklistTime();
+    renderPersonalAutomation();
     const allowed = canAccessGerencial();
     const note = document.getElementById("gerencialPermissionNote");
     if (note) note.hidden = allowed;
@@ -6046,7 +6077,7 @@ progress { accent-color:var(--accent); }
       tempError = friendlyError(error);
       setTempStatus("Não foi possível carregar os dados da conta: " + tempError, "negative");
     }
-  }  async function openChecklist(name) {
+  }  async function openChecklist(name, preparationKind = name) {
     if (!checklistAllowed(name)) { updateChecklistTime(); return; }
     if (checklistOpening || (GERENCIAL_CHECKLISTS.has(name) && !canAccessGerencial())) return;
     checklistOpening = true;
@@ -6068,15 +6099,28 @@ progress { accent-color:var(--accent); }
     checklistOpening = false;
     if (userId !== currentUserId || !checklistAllowed(name)) return;
     rich(document.getElementById("checklistOpenTitle"), CHECKLIST_TITLES[name] || "Checklist");
-    if (name === "cozimento" && typeof ckOpen === "function") ckOpen();
+    const prepare = personalPreparationEnabled(preparationKind) && checklistClock().hour >= 6;
+    if (name === "cozimento" && typeof ckOpen === "function") {
+      if (prepare) {
+        await cookLoadDate(checklistClock().date);
+        if (session !== checklistLocationSession || userId !== currentUserId) return;
+        const form = ckEl("ckForm");
+        if (!form.ckTemp.value && !form.ckProduct.value) {
+          form.ckCond.value = preparationKind === "reaquecimento" ? "Reaquecimento" : "Cozimento";
+          form.ckResp.value = currentUser || "";
+          cookSuggest();
+        }
+      } else ckOpen();
+    }
     if (name === "oleo" && typeof olOpen === "function") olOpen();
-    if (name === "temperatura" && typeof temperatureMonthlyOpen === "function") temperatureMonthlyOpen();
+    if (name === "temperatura" && typeof temperatureMonthlyOpen === "function") { if (prepare && tempMonthChanged.size) { /* Preserve as alterações em memória. */ } else { if (prepare) tempMonthRef = checklistClock().date.slice(0,7); temperatureMonthlyOpen(); } }
     if (name === "gordura" && typeof greaseOpen === "function") greaseOpen();
     if (name === "limpeza" && window.operattoLimpeza && typeof window.operattoLimpeza.abrir === "function") window.operattoLimpeza.abrir();
     const isSheetChecklist = SHEET_CHECKLISTS[name] || ["abertura", "fechamento_casa", "recebimento", "manutencao"].includes(name);
     if (isSheetChecklist) renderSheetChecklist(name);
     else if (name === "higienizacao") renderHigienizacaoChecklist();
-    else if (name === "higiene") renderHygieneChecklist();
+    else if (name === "higiene") { await renderHygieneChecklist(); if (prepare && userId === currentUserId && session === checklistLocationSession) { const field = document.getElementById("hygieneResponsible"); if (field && !field.value) { field.value = currentUser || ""; field.dispatchEvent(new Event("input", {bubbles:true})); } } }
+    if (session !== checklistLocationSession || userId !== currentUserId) return;
     document.querySelectorAll("#checklistOpenView .tab-panel").forEach(p => {
       const show = p.id === (isSheetChecklist || name === "higiene" || name === "higienizacao" ? "tab-planilha" : "tab-" + name);
       p.hidden = !show;
