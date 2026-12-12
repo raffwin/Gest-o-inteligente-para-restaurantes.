@@ -2026,6 +2026,91 @@ select:focus { background-color: rgba(77,212,220,.04); }
 .menu-button { color: var(--text); }
 
 </style>
+<style id="operatto-responsive">
+/* Adaptação à largura disponível no painel */
+.breadcrumb, .breadcrumb strong, .op-hero > *, .op-action span,
+.module, .op-account-body, .q-product > *, .q-summary-text,
+.panel-row > *, .ol-q > *, .ck-head > *, .count-chart-grid > * { min-width: 0; }
+.view, .sidebar, .login-card, .modal-card { overflow-wrap: anywhere; }
+.menu-button, #opAlertsBtn, .breadcrumb .crumb-root { flex: none; }
+.op-action { height: auto; padding-block: 12px; text-align: left; }
+.op-section-title, .op-stock-summary, .panel-row, .owner-activity-row,
+#olRoot .ol-q, #olRoot .ol-btns, .sauce-actions { flex-wrap: wrap; }
+.sauce-actions { display: flex; gap: 10px; }
+.actions { display: flex; flex-wrap: wrap; }
+.actions button, .view input, .view select, .view textarea { max-width: 100%; }
+.stats { grid-template-columns: repeat(auto-fit,minmax(min(100%, 170px),1fr)); }
+.modules { grid-template-columns: repeat(auto-fill,minmax(min(100%,260px),1fr)); }
+#ckRoot .ck-form { grid-template-columns: repeat(auto-fit,minmax(min(100%, 172px),1fr)); }
+#ckRoot .ck-form .ck-f-add { grid-column: 1 / -1; }
+.q-card { flex-wrap: wrap; }
+.q-product { flex: 1 1 205px; }
+.q-fields { flex: 2 1 510px; grid-template-columns: repeat(auto-fit,minmax(min(100%, 76px),1fr)); }
+.q-fields label { display: flex; flex-direction: column; justify-content: end; }
+.q-summary { flex-wrap: wrap; }
+.q-nav { flex-wrap: wrap; }
+.q-nav .q-next { flex: 0 1 auto; min-width: min(42%, 260px); }
+.q-card, main :is(button,input,select,textarea) { scroll-margin-block: 90px 110px; }
+@media (max-width: 1200px) {
+  .count-chart-grid { grid-template-columns: minmax(0,1fr); }
+  #olRoot .ol-machines, #olRoot .ol-tools { grid-template-columns: minmax(0,1fr); }
+  #ckRoot .ck-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #ckRoot .ck-f-prod, #ckRoot .ck-f-resp { grid-column: 1 / -1; }
+  #operatto-limpeza .lc-setores { grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); }
+}
+@media (max-width: 1100px) {
+  .op-hero { grid-template-columns: minmax(0,1fr); padding: 26px; gap: 22px; }
+  .op-actions { grid-template-columns: minmax(0,1fr); }
+  .op-action { padding-inline: 16px; }
+  .quick { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 760px) and (max-width: 900px), (min-width: 1030px) and (max-width: 1100px) {
+  .op-actions { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .op-action span { gap: 8px; }
+}
+/* No tablet, o menu existente abre por cima do painel apenas quando solicitado. */
+@media (max-width: 900px) {
+  .sidebar { display: none !important; }
+  .sidebar.open { display:flex !important; position:fixed; inset:0 auto 0 0; width:min(86vw,300px); z-index:900; background:#0D1215; overscroll-behavior:contain; }
+  .scrim.open { display:block; position:fixed; inset:0; z-index:800; background:#0009; }
+  .menu-button { display: grid; }
+  .q-nav { left: 0; }
+  .stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 700px) {
+  .header-right { display:none; }
+  .breadcrumb { margin-right:auto; }
+  #olRoot .ol-daterow, #ckRoot .ck-daterow { flex-wrap:wrap; }
+  .q-card { align-items:stretch; flex-direction:column; }
+  .q-fields, .q-product { flex:auto; }
+  .view input, .view select, .login-card input { font-size:16px; }
+}
+@media (max-width: 600px) {
+  .op-hero { padding:22px 18px; }
+  #homeView .modules { grid-template-columns:repeat(auto-fit,minmax(min(100%,156px),1fr)); }
+  .op-tabbar { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .op-tabbar button { min-width:0; font-size:clamp(9px,2.75vw,10.5px); }
+  .actions button, .sauce-actions button { width:100%; }
+  .q-nav .q-next { flex:1 1 120px; }
+  #accountSection { padding:16px; }
+}
+@media (max-width: 480px) {
+  #ckRoot .ck-form, #ckRoot .ck-actions-l, .cleaning-checklist .cc-responsibles { grid-template-columns:minmax(0,1fr); }
+  .op-account { flex-direction:column; }
+  .op-account-body { width:100%; }
+  .q-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%, 82px),1fr)); }
+}
+@media (max-width: 360px) {
+  .stats, .quick { grid-template-columns:minmax(0,1fr); }
+  .op-tabbar { left:4px; right:4px; padding-inline:2px; }
+  .q-nav { padding-inline:6px; gap:4px; }
+}
+.q-product > span:first-child { flex: none; }
+@media (max-width: 900px) {
+  body:has(.sidebar.open) { overflow:hidden; }
+  .sidebar.open { padding-block:calc(22px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-bottom)); }
+}
+</style>
 </head>
 
 <body>
@@ -4199,6 +4284,11 @@ select:focus { background-color: rgba(77,212,220,.04); }
     document.getElementById("scrim").classList.add("open");
   });
   document.getElementById("scrim").addEventListener("click", closeSidebar);
+  // Ao girar o aparelho, não reabrir o menu sobre o conteúdo.
+  const drawerWidth = window.matchMedia("(max-width: 900px)");
+  if (drawerWidth.addEventListener) drawerWidth.addEventListener("change", closeSidebar);
+  else drawerWidth.addListener(closeSidebar);
+
 
   document.querySelectorAll(".module[data-view]").forEach(btn => {
     btn.addEventListener("click", () => showScreen(btn.dataset.view));
