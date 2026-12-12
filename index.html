@@ -3074,7 +3074,7 @@ select:focus { background-color: rgba(77,212,220,.04); }
     const clock = checklistClock();
     const minutes = clock.hour * 60 + clock.minute;
     const evening = name === "fechamento_casa";
-    const morningDeadline = EXTENDED_MORNING_CHECKLISTS.has(name) ? 11 * 60 + 20 : 10 * 60;
+    const morningDeadline = 11 * 60 + 30; // todos os checklists da manhã vão até 11h30
     return (!date || date === clock.date) && (evening ? minutes >= 1320 && minutes < 1340 : minutes >= 360 && minutes < morningDeadline);
   }
   // Peixe na Rede Sudoeste, CLSW 304, loja 40. O raio inclui a margem de erro do GPS.
@@ -3157,7 +3157,7 @@ select:focus { background-color: rgba(77,212,220,.04); }
   let timedOpenName = null, timedOpenDate = null;
   function updateChecklistTime() {
     const note = document.getElementById("checklistTimeNote");
-    if (note) note.textContent = "Horário de Brasília: produção da cozinha, copa e salão 06h–11h20. Abertura da casa 06h–10h. Fechamento da casa 22h–22h20. " + (canAccessGerencial() ? "Sua conta está dispensada da restrição de horário." : "");
+    if (note) note.textContent = "Horário de Brasília: produção da cozinha, copa, salão e abertura da casa 06h–11h30. Fechamento da casa 22h–22h20. " + (canAccessGerencial() ? "Sua conta está dispensada da restrição de horário." : "");
     document.querySelectorAll("#checklistGroups .module").forEach(b => { b.disabled = !checklistAllowed(b.dataset.check); });
     if (timedOpenName && !document.getElementById("checklistOpenView").hidden && !checklistAllowed(timedOpenName, timedOpenDate)) closeChecklist();
   }
@@ -4335,7 +4335,7 @@ select:focus { background-color: rgba(77,212,220,.04); }
         const card=document.createElement("div"); card.style.cssText="padding:12px;margin:10px 0;border:1px solid var(--border,#444);border-radius:8px";
         const title=document.createElement("strong"); title.textContent=titles[r.checklist_key] || r.checklist_key;
         const detail=document.createElement("p"); detail.textContent=(r.respondidos===0?"Checklist não realizado":"Checklist incompleto")+" — "+r.respondidos+" de "+r.total+" itens"; detail.style.color="#ff7777";
-        const date=document.createElement("p"); date.textContent=r.dia.split("-").reverse().join("/")+" • Prazo: "+(r.checklist_key==="fechamento_casa"?"22:20":"10:00");
+        const date=document.createElement("p"); date.textContent=r.dia.split("-").reverse().join("/")+" • Prazo: "+(r.checklist_key==="fechamento_casa"?"22:20":"11:30");
         card.append(title,detail,date);
         if(!r.lido){const b=document.createElement("button"); b.type="button"; b.textContent="Marcar como lido"; b.onclick=async()=>{b.disabled=true; const result=await supabaseClient.rpc("operatto_alertas_ler",{p_dia:r.dia,p_chave:r.checklist_key}); if(result.error){status.textContent="Não foi possível marcar como lido.";b.disabled=false;}else await refreshOpAlerts();};card.append(b);}
         list.append(card);
