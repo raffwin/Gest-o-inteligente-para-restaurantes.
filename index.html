@@ -3351,7 +3351,8 @@ select:focus { background-color: rgba(77,212,220,.04); }
     if (msg.includes("token") && (msg.includes("expired") || msg.includes("invalid"))) return "Código inválido ou expirado. Peça um novo código.";
     if (msg.includes("same password") || msg.includes("different from the old")) return "A nova senha precisa ser diferente da atual.";
     if (msg.includes("failed to fetch") || msg.includes("network")) return "Sem conexão com a internet. Tente de novo.";
-    if (msg.includes("not authorized")) return "O Supabase só envia e-mail para membros da sua equipe enquanto não houver um SMTP próprio. Configure em Authentication > SMTP.";
+    if (error?.code === "email_address_not_authorized" || msg.includes("email address not authorized")) return "O serviço de e-mail padrão do Supabase só envia mensagens para membros da equipe. Configure um SMTP próprio para enviar a outros endereços.";
+    if (error?.code === "42501" || msg.includes("not authorized") || msg.includes("permission denied")) return "Esta conta não tem permissão para realizar essa operação.";
     if (msg.includes("error sending") || msg.includes("sending recovery") || msg.includes("sending confirmation")) return "O Supabase não conseguiu enviar o e-mail. Confira a configuração de e-mail (SMTP) no painel do Supabase.";
     if (msg.includes("session missing") || msg.includes("session_not_found")) return "O link de recuperação expirou ou já foi usado. Peça um novo.";
     if (msg.includes("condition") && (msg.includes("column") || msg.includes("schema cache"))) return "O banco ainda não tem a coluna Condição. Rode o arquivo supabase_cozimento_reaquecimento.sql no SQL Editor do Supabase e recarregue a página.";
@@ -3500,6 +3501,11 @@ select:focus { background-color: rgba(77,212,220,.04); }
     })[0];
   };
 
+  // Espelha o filtro das duas consultas globais. O Supabase valida cada pedido.
+  function canReadGlobalOperations() {
+    return isPlatformOwner && String(currentEmail || "").trim().toLowerCase() === "rafaelromulo322@gmail.com";
+  }
+
   async function loadCloud() {
     let [productRows, movementRows, settingsRes] = await Promise.all([
       fetchAll("products", "created_at"),
@@ -3510,7 +3516,10 @@ select:focus { background-color: rgba(77,212,220,.04); }
 
     let ownerEquipmentRows = null;
     let ownerReadingRows = null;
-    if (isPlatformOwner) {
+    if (!canReadGlobalOperations()) {
+      platformOwnerData = null;
+      platformOwnerDataError = "";
+    } else {
       try {
         const tableNames = ["products", "movements", "settings", "equipment", "temperature_readings",
           "equipment_temperature_monthly", "cleaning_checklists", "cleaning_monthly_responsibles",
@@ -3741,6 +3750,7 @@ select:focus { background-color: rgba(77,212,220,.04); }
     if (!status || !list) return;
     list.replaceChildren();
     if (!isPlatformOwner) { status.textContent = "Acesso restrito ao proprietário da plataforma."; return; }
+    if (!canReadGlobalOperations()) { status.textContent = "O acompanhamento de todas as contas está restrito ao administrador global."; return; }
     if (platformOwnerDataError) { status.textContent = "Não foi possível carregar os dados: " + platformOwnerDataError; return; }
     if (!platformOwnerData) { status.textContent = "Carregando dados operacionais…"; return; }
     status.textContent = "Consulta somente leitura · registros de todas as contas";
@@ -3808,6 +3818,11 @@ select:focus { background-color: rgba(77,212,220,.04); }
     const body = document.getElementById("ownerAllUsersBody");
     if (status) status.textContent = "Carregando usuários e vínculos…";
     if (body) body.replaceChildren();
+    if (!canReadGlobalOperations()) {
+      ownerAllUsers = []; ownerUserMemberships = [];
+      if (status) status.textContent = "A lista de todas as contas está restrita ao administrador global.";
+      return;
+    }
     try {
       const [accountsRes, ...membershipResults] = await Promise.all([
         supabaseClient.rpc("platform_owner_list_users"),
@@ -3862,7 +3877,8 @@ select:focus { background-color: rgba(77,212,220,.04); }
       canReviewOwnerActivity = !error && data === true;
     }
     ownerLinks.forEach(link => { link.hidden = !canReviewOwnerActivity; });
-    if (recordsTab) recordsTab.hidden = !isPlatformOwner;
+    if (recordsTab) recordsTab.hidden = !canReadGlobalOperations();
+    if (!canReadGlobalOperations() && dashTab === "registros") dashTab = "resumo";
     return isPlatformOwner;
   }
   let ownerActivityCursor = null;
@@ -7951,8 +7967,8 @@ select:focus { background-color: rgba(77,212,220,.04); }
     }))).sort((a, b) => b.date.localeCompare(a.date));
   }
   function renderDashRecords(box) {
-    if (!isPlatformOwner) {
-      box.appendChild(mk("section", "section hint", "A aba Registros é exclusiva da Central do Proprietário."));
+    if (!canReadGlobalOperations()) {
+      box.appendChild(mk("section", "section hint", "Esta conta não tem acesso aos registros globais."));
       return;
     }
     if (!platformOwnerData) {
