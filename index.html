@@ -2168,7 +2168,16 @@ select:focus { background-color: rgba(77,212,220,.04); }
  #sauceRoot .q-fields{gap:4px;}
 }
 </style>
-<style>body.readonly-owner #appMain > :not(#readonlyOwnerView),body.readonly-owner #sideNav,body.readonly-owner #opAlertsBtn,body.readonly-owner [data-op-go]{display:none!important}body.readonly-owner #readonlyOwnerView{max-width:1100px;margin:18px auto;padding:20px}body.readonly-owner #readonlyOwnerView select{min-width:220px;max-width:100%}</style>
+<style>
+body.readonly-owner #appMain > :not(#readonlyOwnerView),body.readonly-owner #sideNav,body.readonly-owner #opAlertsBtn,body.readonly-owner [data-op-go]{display:none!important}
+body.readonly-owner #readonlyOwnerView{--iv-bg:#151e25;--iv-border:#34434d;--iv-text:#e9eff1;--iv-muted:#a2b1b9;--iv-accent:#66bda7;color:var(--iv-text);max-width:1220px;margin:16px auto;padding:12px 22px 36px}
+#readonlyOwnerView *{box-sizing:border-box}#readonlyOwnerView h2{font-size:clamp(25px,4vw,35px);margin:6px 0;letter-spacing:-.04em;color:var(--iv-text)}#readonlyOwnerView h3{font-size:18px;margin:0 0 8px;color:var(--iv-text);letter-spacing:-.02em}#readonlyOwnerView p{margin:0 0 12px}
+.iv-heading,.iv-record-head{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:12px 0 20px}.iv-kicker{color:var(--iv-accent);font-size:11px;font-weight:750;letter-spacing:.09em}.iv-muted{color:var(--iv-muted);font-size:12px}.iv-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.iv-actions select,.iv-actions input{min-width:150px;max-width:100%;background:#202b34;border:1px solid var(--iv-border);border-radius:7px;color:var(--iv-text);padding:10px;font-size:13px}.iv-actions button,.iv-more{background:#3b8072!important;border:0!important;color:#fff!important;padding:10px 15px;border-radius:7px;font-weight:650}
+.iv-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}.iv-kpi,.iv-card{background:var(--iv-bg);border:1px solid var(--iv-border);border-radius:13px;padding:18px;min-width:0}.iv-kpi{display:flex;flex-direction:column;gap:7px;min-height:130px}.iv-kpi strong{font-size:35px;font-weight:700;letter-spacing:-.05em;font-variant-numeric:tabular-nums;line-height:1.1}.iv-kpi small{margin-top:auto;line-height:1.4}.iv-danger{color:#ed9c8d!important}
+.iv-charts{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;margin-bottom:16px}.iv-card{margin-bottom:16px}.iv-charts .iv-card{margin-bottom:0}.iv-bars{display:grid;height:220px;gap:5px;align-items:stretch;margin:22px 0 6px}.iv-bar-column{display:flex;flex-direction:column;min-width:0;align-items:center;height:100%}.iv-bar-track{width:100%;height:180px;position:relative;display:flex;align-items:end;justify-content:center;border-bottom:1px solid var(--iv-border);background:repeating-linear-gradient(to top,transparent 0,transparent 44px,#30404a 45px,#30404a 46px)}.iv-bar{width:70%;max-width:42px;background:#57a994;border-radius:5px 5px 0 0;position:relative;min-height:0;transition:height .25s}.iv-bar-num{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--iv-text)}.iv-bar-date{font-size:10px;color:var(--iv-muted);margin-top:10px;white-space:nowrap}.iv-ring-wrap{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:18px;margin:25px 0}.iv-ring{width:154px;height:154px;border-radius:50%;display:grid;place-items:center;flex:none}.iv-ring-hole{width:116px;height:116px;border-radius:50%;background:var(--iv-bg);display:flex;flex-direction:column;align-items:center;justify-content:center}.iv-ring-hole strong{font-size:35px;line-height:1.1;letter-spacing:-.05em}.iv-legend{flex:1;min-width:120px;max-width:220px}.iv-legend-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:9px 0;border-bottom:1px solid var(--iv-border)}.iv-ok:before,.iv-bad:before,.iv-neutral:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#5cc6a3}.iv-bad:before{background:#e78b7f}.iv-neutral:before{background:#73828b}
+.iv-sector-row{display:grid;grid-template-columns:minmax(115px,190px) 1fr 52px;gap:14px;align-items:center;padding:13px 0;border-bottom:1px solid var(--iv-border)}.iv-sector-row:last-child{border-bottom:0}.iv-sector-meta{display:flex;flex-direction:column;gap:4px;font-size:13px}.iv-sector-track{height:12px;border-radius:8px;background:#37434c;overflow:hidden;display:flex}.iv-sector-ok{height:100%;background:#5cc6a3}.iv-sector-bad{height:100%;background:#e78b7f}.iv-sector-value{text-align:right;font-size:15px}.iv-record-head{margin:0 0 10px}.iv-record{border:1px solid var(--iv-border);border-radius:8px;margin:7px 0;background:#1b272f}.iv-record summary{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:13px;cursor:pointer;list-style:none}.iv-record summary:before{content:"+";font-size:18px;color:var(--iv-accent)}.iv-record[open] summary:before{content:"−"}.iv-record summary strong{flex:1;min-width:120px}.iv-tag{padding:4px 7px;border-radius:4px;font-size:11px;color:#82d4bb;background:#253d3a}.iv-record-detail{padding:10px 16px 16px;border-top:1px solid var(--iv-border);overflow-wrap:anywhere}.iv-record-detail>div{display:flex;flex-direction:column;padding:8px 0;font-size:13px;gap:5px;border-bottom:1px solid #2c3941}.iv-record-detail pre{white-space:pre-wrap;font:inherit;max-height:360px;overflow:auto}.iv-record-detail ul{margin:0;padding-left:20px}.iv-more{margin-top:10px}
+@media(max-width:820px){.iv-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.iv-charts{grid-template-columns:1fr}.iv-heading{align-items:flex-start}.iv-ring-wrap{justify-content:flex-start}}@media(max-width:480px){body.readonly-owner #readonlyOwnerView{padding:8px 12px 30px}.iv-kpi,.iv-card{padding:13px}.iv-kpi{min-height:110px}.iv-kpi strong{font-size:29px}.iv-record-head .iv-actions{width:100%}.iv-record-head .iv-actions select,.iv-record-head .iv-actions input{width:100%;min-width:0}.iv-sector-row{grid-template-columns:108px minmax(35px,1fr) 38px;gap:8px}.iv-bars{gap:2px}.iv-bar-date{font-size:9px}.iv-bar-num{font-size:9px}}
+</style>
 </head>
 
 <body>
@@ -4515,31 +4524,67 @@ select:focus { background-color: rgba(77,212,220,.04); }
   function openReadonlyOwner() {
     document.body.classList.add("readonly-owner");
     document.getElementById("readonlyOwnerView")?.remove();
-    const root=document.createElement("section"); root.id="readonlyOwnerView"; root.className="section";
+    const root=document.createElement("section"); root.id="readonlyOwnerView";
     const modules={spreadsheet_checklists:"Checklists operacionais e gerenciais",cleaning_checklists:"Limpeza",equipment_temperature_monthly:"Temperaturas mensais",temperature_readings:"Aferições",products:"Estoque",movements:"Movimentações",equipment:"Equipamentos",stock_quote_sessions:"Cotações e pedidos",sauce_count_sessions:"Contagem de molhos",cooking_records:"Cozimento",cooking_days:"Dias de cozimento",oil_checks:"Qualidade do óleo",grease_trap_cleanings:"Caixas de gordura",preventive_maintenance_logs:"Manutenção",raw_material_receipts:"Recebimento de matéria-prima",operatto_alertas:"Alertas",operatto_activity_log:"Atividade da equipe"};
+    const names={abertura:"Abertura da casa",producao:"Produção",salao:"Salão",copa:"Copa",fechamento_casa:"Fechamento da casa",fechamento:"Abertura e fechamento",higiene_conduta:"Higiene e conduta",higienizacao_semanal_mensal:"Higienização semanal e mensal"};
+    const operational=["abertura","producao","salao","copa","fechamento_casa","fechamento"];
     const labels={checklist_key:"Checklist",checklist_date:"Data",responsible:"Responsável",responses:"Respostas",registrado_por:"Registrado por",updated_at:"Atualizado em",created_at:"Criado em",occurred_at:"Horário",actor_email:"Usuário",source_table:"Módulo",detail:"Detalhe",action:"Ação",name:"Nome",category:"Categoria",quantity:"Quantidade",log_date:"Data",record_date:"Data",receipt_date:"Data",dia:"Dia",respondidos:"Respondidos",total:"Total",temperature:"Temperatura",status:"Situação",notes:"Observações"};
-    const names={abertura:"Abertura da casa",fechamento_casa:"Fechamento da casa",fechamento:"Abertura e fechamento",salao:"Salão",copa:"Copa",producao:"Produção",higiene_conduta:"Higiene e conduta",higienizacao_semanal_mensal:"Higienização semanal e mensal"};
-    const el=(tag,txt,parent)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(parent)parent.append(e);return e;};
-    el("h2","Acompanhamento do restaurante",root);el("p","Izabel · Proprietária · Somente consulta",root);
-    const controls=el("div",undefined,root);controls.className="actions";controls.style.flexWrap="wrap";
-    const select=el("select",undefined,controls);select.setAttribute("aria-label","Módulo");Object.entries(modules).forEach(([v,l])=>{const o=el("option",l,select);o.value=v;});
-    const refresh=el("button","Atualizar",controls);refresh.type="button";
-    const status=el("p","Carregando…",root);status.className="sim";status.setAttribute("role","status");
-    const list=el("div",undefined,root);const more=el("button","Carregar mais",root);more.type="button";more.hidden=true;
-    let offset=0,req=0;
+    const el=(tag,txt,parent,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;if(parent)parent.append(e);return e;};
+    const dateOf=r=>String(r.checklist_date||r.log_date||r.record_date||r.receipt_date||r.dia||r.occurred_at||r.updated_at||r.created_at||"").slice(0,10);
+    const fmt=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(8,10)+"/"+d.slice(5,7):d||"—";
     const human=v=>v==null?"—":typeof v==="boolean"?(v?"Sim":"Não"):typeof v==="object"?JSON.stringify(v,null,2):names[v]||String(v);
-    function record(row) {
-      const card=el("details",undefined,list);card.style.cssText="border:1px solid var(--line,#53616b);border-radius:8px;padding:12px;margin:10px 0";
-      const heading=[names[row.checklist_key]||row.name||row.product_name||row.detail||modules[select.value],row.checklist_date||row.log_date||row.record_date||row.receipt_date||row.dia||row.updated_at||row.occurred_at||row.created_at||"",row.responsible||row.registrado_por||""].filter(Boolean).join(" · ");
-      el("summary",heading,card).style.cursor="pointer";
-      Object.entries(row).forEach(([k,v])=>{if(v==null||v===""||k.endsWith("_id"))return;const line=el("div",undefined,card);line.style.cssText="margin-top:10px;overflow-wrap:anywhere";el("strong",(labels[k]||k.replaceAll("_"," "))+": ",line);
-      if(k==="responses"&&Array.isArray(v)&&v.every(x=>typeof x==="string"||x==null)){
-        let items=[];try{const all=SHEET_CHECKLISTS.fechamento.items;const cut=all.indexOf("Fechamento de loja");items=row.checklist_key==="abertura"?all.slice(0,cut):row.checklist_key==="fechamento_casa"?all.slice(cut):SHEET_CHECKLISTS[row.checklist_key]?.items||[];}catch(_){}
-        const ul=el("ul",undefined,line);v.forEach((x,i)=>el("li",(items[i]||"Item "+(i+1))+" — "+(x||"Não preenchido"),ul));
-      }else if(typeof v==="object"){el("pre",human(v),line).style.cssText="white-space:pre-wrap;font:inherit;max-height:360px;overflow:auto";}else el("span",human(v),line);});
+    const count=r=>{const a=Array.isArray(r.responses)?r.responses:[];return {ok:a.filter(x=>x==="Conforme").length,nc:a.filter(x=>x==="Não conforme").length,total:a.length};};
+    const sum=rows=>rows.reduce((a,r)=>{const c=count(r);a.ok+=c.ok;a.nc+=c.nc;a.total+=c.total;return a;},{ok:0,nc:0,total:0});
+    const heading=el("div",undefined,root,"iv-heading");
+    const intro=el("div",undefined,heading);el("div","PEIXE NA REDE · SUDOESTE",intro,"iv-kicker");el("h2","Visão da proprietária",intro);el("p","Izabel · Acompanhamento em tempo real · Somente consulta",intro,"iv-muted");
+    const tools=el("div",undefined,heading,"iv-actions");
+    const period=el("select",undefined,tools);period.setAttribute("aria-label","Período dos gráficos");[["7","Últimos 7 dias"],["15","Últimos 15 dias"],["30","Últimos 30 dias"]].forEach(([v,t])=>{const o=el("option",t,period);o.value=v;});period.value="7";
+    const refresh=el("button","Atualizar",tools);refresh.type="button";
+    const status=el("p","Buscando os indicadores…",root,"iv-muted");status.setAttribute("role","status");
+    const kpis=el("div",undefined,root,"iv-kpis");const cards=el("div",undefined,root,"iv-charts");
+    const trend=el("section",undefined,cards,"iv-card");const compliance=el("section",undefined,cards,"iv-card");const sectors=el("section",undefined,root,"iv-card iv-sectors");
+    const records=el("section",undefined,root,"iv-card iv-records");const recordHead=el("div",undefined,records,"iv-record-head");const recordTitle=el("div",undefined,recordHead);el("h3","Registros e relatórios",recordTitle);el("p","Abra um registro para consultar os detalhes.",recordTitle,"iv-muted");
+    const filters=el("div",undefined,recordHead,"iv-actions");
+    const select=el("select",undefined,filters);select.setAttribute("aria-label","Módulo");Object.entries(modules).forEach(([v,l])=>{const o=el("option",l,select);o.value=v;});
+    const search=el("input",undefined,filters);search.type="search";search.placeholder="Buscar nos registros";search.setAttribute("aria-label","Buscar nos registros");
+    const recStatus=el("p","Carregando registros…",records,"iv-muted");recStatus.setAttribute("role","status");
+    const list=el("div",undefined,records,"iv-record-list");const more=el("button","Carregar mais",records);more.type="button";more.hidden=true;more.className="iv-more";
+    let all=[],loaded=[],offset=0,recordReq=0,overviewReq=0,truncated=false;
+    function renderOverview(){
+      const today=checklistClock().date; const days=Number(period.value);const date=new Date(today+"T12:00:00Z");date.setUTCDate(date.getUTCDate()-days+1);const start=date.toISOString().slice(0,10);
+      const filtered=all.filter(r=>operational.includes(r.checklist_key)&&dateOf(r)>=start&&dateOf(r)<=today);
+      const todayRows=filtered.filter(r=>dateOf(r)===today);const totals=sum(filtered);const answered=totals.ok+totals.nc;
+      const pct=answered?Math.round(100*totals.ok/answered):null;
+      kpis.replaceChildren();
+      [["Registros no período",filtered.length,"Checklists operacionais salvos"],["Registros de hoje",todayRows.length,fmt(today)+" · registros salvos"],["Conformidade",pct===null?"—":pct+"%",answered+" respostas avaliadas"],["Não conformidades",totals.nc,"Itens marcados como não conformes"]].forEach(([name,value,desc],i)=>{const c=el("article",undefined,kpis,"iv-kpi");el("span",name,c,"iv-muted");el("strong",String(value),c,i===3&&totals.nc?"iv-danger":"");el("small",desc,c,"iv-muted");});
+      trend.replaceChildren();el("h3","Movimento dos checklists",trend);el("p","Registros operacionais salvos por dia",trend,"iv-muted");
+      const values=[];for(let i=0;i<days;i++){const dt=new Date(start+"T12:00:00Z");dt.setUTCDate(dt.getUTCDate()+i);const key=dt.toISOString().slice(0,10);values.push({key,n:filtered.filter(r=>dateOf(r)===key).length});}
+      const max=Math.max(1,...values.map(v=>v.n));const bars=el("div",undefined,trend,"iv-bars");bars.style.gridTemplateColumns="repeat("+days+",minmax(8px,1fr))";
+      values.forEach((v,i)=>{const col=el("div",undefined,bars,"iv-bar-column");col.title=fmt(v.key)+": "+v.n+" registro(s)";const track=el("div",undefined,col,"iv-bar-track");const b=el("div",undefined,track,"iv-bar");b.style.height=(v.n?100*v.n/max:0)+"%";if(v.n)el("span",String(v.n),b,"iv-bar-num");el("small",days<=7||i===0||i===days-1||i%5===0?fmt(v.key):"",col,"iv-bar-date");});
+      if(!filtered.length)el("p","Nenhum checklist operacional no período selecionado.",trend,"iv-muted");
+      compliance.replaceChildren();el("h3","Qualidade da operação",compliance);el("p","Conforme × não conforme",compliance,"iv-muted");
+      const ringWrap=el("div",undefined,compliance,"iv-ring-wrap");const ring=el("div",undefined,ringWrap,"iv-ring");ring.style.background=answered?"conic-gradient(#5cc6a3 0 "+pct+"%,#e78b7f "+pct+"% 100%)":"#37434c";const hole=el("div",undefined,ring,"iv-ring-hole");el("strong",pct===null?"—":pct+"%",hole);el("span","Conformes",hole,"iv-muted");
+      const legend=el("div",undefined,ringWrap,"iv-legend");[["Conformes",totals.ok,"iv-ok"],["Não conformes",totals.nc,"iv-bad"],["Sem resposta",Math.max(0,totals.total-answered),"iv-neutral"]].forEach(([l,v,c])=>{const row=el("div",undefined,legend,"iv-legend-row");el("span",l,row,c);el("b",String(v),row);});
+      sectors.replaceChildren();el("h3","Desempenho por setor",sectors);el("p","Proporção de respostas conformes em cada área · período selecionado",sectors,"iv-muted");
+      operational.filter(k=>k!=="fechamento"||filtered.some(r=>r.checklist_key===k)).forEach(key=>{const group=filtered.filter(r=>r.checklist_key===key),c=sum(group),n=c.ok+c.nc;const row=el("div",undefined,sectors,"iv-sector-row");const meta=el("div",undefined,row,"iv-sector-meta");el("strong",names[key],meta);el("small",group.length+" registro(s)",meta,"iv-muted");const track=el("div",undefined,row,"iv-sector-track");if(n){const ok=el("div",undefined,track,"iv-sector-ok");ok.style.width=(100*c.ok/n)+"%";const bad=el("div",undefined,track,"iv-sector-bad");bad.style.width=(100*c.nc/n)+"%";}el("b",n?Math.round(100*c.ok/n)+"%":"—",row,"iv-sector-value");});
+      if(truncated)status.textContent="Indicadores parciais: limite de registros atingido.";
+      else status.textContent="Período: "+fmt(start)+" a "+fmt(today)+" · dados de checklists salvos.";
     }
-    async function load(append=false){const ticket=++req;if(!append){offset=0;list.replaceChildren();}more.hidden=true;refresh.disabled=true;status.textContent="Carregando registros…";try{const {data,error}=await supabaseClient.rpc("operatto_viewer_records",{p_table:select.value,p_offset:offset});if(ticket!==req||!root.isConnected)return;if(error)throw error;const page=data||[];page.slice(0,100).forEach(x=>record(x.row_data));offset+=Math.min(page.length,100);more.hidden=page.length<=100;status.textContent=offset?offset+" registro(s) exibido(s).":"Nenhum registro encontrado.";}catch(e){if(ticket===req)status.textContent="Não foi possível consultar: "+friendlyError(e);}finally{if(ticket===req)refresh.disabled=false;}}
-    select.onchange=()=>load();refresh.onclick=()=>load();more.onclick=()=>load(true);appMain.append(root);load();
+    async function loadOverview(){const token=++overviewReq;status.textContent="Atualizando indicadores…";refresh.disabled=true;try{const rows=[];truncated=false;for(let i=0;i<20;i++){const {data,error}=await supabaseClient.rpc("operatto_viewer_records",{p_table:"spreadsheet_checklists",p_offset:i*100});if(token!==overviewReq||!root.isConnected)return;if(error)throw error;const page=data||[];rows.push(...page.slice(0,100).map(x=>x.row_data));if(page.length<=100)break;if(i===19)truncated=true;}all=rows;renderOverview();}catch(e){if(token===overviewReq)status.textContent="Não foi possível atualizar os indicadores: "+friendlyError(e);}finally{if(token===overviewReq)refresh.disabled=false;}}
+    function record(row){
+      const card=el("details",undefined,list,"iv-record");const summary=el("summary",undefined,card);const name=names[row.checklist_key]||row.name||row.product_name||row.detail||modules[select.value];el("strong",name,summary);el("span",[fmt(dateOf(row)),row.responsible||row.registrado_por||""].filter(Boolean).join(" · "),summary,"iv-muted");
+      if(operational.includes(row.checklist_key)){const c=count(row);el("span",c.ok+" C · "+c.nc+" NC",summary,c.nc?"iv-tag iv-danger":"iv-tag");}
+      const detail=el("div",undefined,card,"iv-record-detail");
+      Object.entries(row).forEach(([k,v])=>{if(v==null||v===""||k.endsWith("_id"))return;const line=el("div",undefined,detail);el("strong",(labels[k]||k.replaceAll("_"," ")),line);
+        if(k==="responses"&&Array.isArray(v)&&v.every(x=>typeof x==="string"||x==null)){
+          let items=[];try{const combined=SHEET_CHECKLISTS.fechamento.items;const cut=combined.indexOf("Fechamento de loja");items=row.checklist_key==="abertura"?combined.slice(0,cut):row.checklist_key==="fechamento_casa"?combined.slice(cut):SHEET_CHECKLISTS[row.checklist_key]?.items||[];}catch(_){}
+          const ul=el("ul",undefined,line);v.forEach((x,i)=>el("li",(items[i]||"Item "+(i+1))+" — "+(x||"Não preenchido"),ul));
+        }else if(typeof v==="object")el("pre",human(v),line);else el("span",human(v),line);});
+    }
+    function renderRecords(){list.replaceChildren();const q=search.value.trim().toLowerCase();const matching=loaded.filter(x=>!q||JSON.stringify(x).toLowerCase().includes(q));matching.forEach(record);recStatus.textContent=matching.length?matching.length+" registro(s) exibido(s) de "+loaded.length+" carregado(s).":"Nenhum registro encontrado."; }
+    async function loadRecords(append=false){const token=++recordReq;if(!append){offset=0;loaded=[];list.replaceChildren();}more.hidden=true;recStatus.textContent="Carregando registros…";try{const {data,error}=await supabaseClient.rpc("operatto_viewer_records",{p_table:select.value,p_offset:offset});if(token!==recordReq||!root.isConnected)return;if(error)throw error;const page=data||[];loaded.push(...page.slice(0,100).map(x=>x.row_data));offset+=Math.min(page.length,100);more.hidden=page.length<=100;renderRecords();}catch(e){if(token===recordReq)recStatus.textContent="Não foi possível consultar os registros: "+friendlyError(e);}}
+    select.onchange=()=>{search.value="";loadRecords();};search.oninput=renderRecords;period.onchange=()=>{if(all.length||!refresh.disabled)renderOverview();};refresh.onclick=()=>{loadOverview();loadRecords();};more.onclick=()=>loadRecords(true);
+    appMain.append(root);loadOverview();loadRecords();
   }
   async function enterApp(user) {
     currentUserId = user.id;
@@ -12825,3 +12870,6 @@ function quoteCardsRender(box){
 </script>
 </body>
 </html>
+
+
+
