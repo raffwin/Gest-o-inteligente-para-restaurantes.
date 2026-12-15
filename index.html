@@ -19,7 +19,7 @@
 #checklistOpenView .op-step-nav progress{width:100%;height:6px;accent-color:var(--accent)}
 #checklistOpenView .op-step-host{touch-action:pan-y;overflow-x:clip}
 #lcLista,#tempMonthTable{overflow-x:hidden;touch-action:pan-y}
-@keyframes opSlideFallback{from{transform:translate3d(var(--op-slide-offset),0,0);opacity:.78}to{transform:translate3d(0,0,0);opacity:1}}
+@keyframes opSlideFallback{from{transform:translate3ar(--op-slide-offset),0,0);opacity:.78}to{transform:translate3d(0,0,0);opacity:1}}
 .op-slide-fallback{animation:opSlideFallback .32s cubic-bezier(.22,.8,.25,1) both!important}
 @media(prefers-reduced-motion:reduce){.op-slide-fallback{animation:none!important}}
 #checklistOpenView .op-step-host.op-step-table{overflow-x:clip;overflow-y:visible}
@@ -2109,6 +2109,28 @@ select:focus { background-color: rgba(77,212,220,.04); }
 @media (max-width: 900px) {
   body:has(.sidebar.open) { overflow:hidden; }
   .sidebar.open { padding-block:calc(22px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-bottom)); }
+}
+</style>
+<style id="operatto-quote-compact">
+#sheetStockView .q-list { display:grid; gap:5px; }
+#sheetStockView .q-card { display:grid; grid-template-columns:minmax(150px, 1fr) minmax(0, 2.4fr); align-items:center; gap:8px; padding:7px 10px; margin:0; border-radius:8px; box-shadow:none; }
+#sheetStockView .q-product { gap:7px; line-height:1.2; }
+#sheetStockView .q-product strong { font-size:13px; overflow-wrap:anywhere; }
+#sheetStockView .q-product svg { width:28px; height:28px; padding:4px; border-radius:6px; display:block; }
+#sheetStockView .q-product small { font-size:10px; margin-top:2px; }
+#sheetStockView .q-fields { grid-template-columns:repeat(var(--cols),minmax(0,1fr)); gap:5px; }
+#sheetStockView .q-fields label { font-size:10px; line-height:1.15; overflow-wrap:anywhere; }
+#sheetStockView .q-fields input { min-height:36px; height:36px; padding:4px 2px; margin:3px 0 0; border-radius:6px; font-size:16px; }
+#sheetStockView .q-summary { padding:8px 10px; gap:10px; margin:6px 0; border-radius:8px; font-size:12px; }
+#sheetStockView .q-stat strong { font-size:17px; }
+#sheetStockView .q-filters { padding:4px 0; gap:5px; }
+#sheetStockView .q-search { margin:4px 0 8px; }
+@media(max-width:700px) {
+ #sheetStockView .q-card { grid-template-columns:minmax(0,1fr); gap:5px; padding:6px 8px; }
+ #sheetStockView .q-product { flex:none; }
+ #sheetStockView .q-fields { grid-template-columns:repeat(auto-fit,minmax(43px,1fr)); }
+ #sheetStockView .q-fields input { min-height:40px; height:40px; }
+ #sheetStockView .q-nav { padding:6px 8px calc(6px + env(safe-area-inset-bottom)); gap:5px; }
 }
 </style>
 </head>
