@@ -19,7 +19,7 @@
 #checklistOpenView .op-step-nav progress{width:100%;height:6px;accent-color:var(--accent)}
 #checklistOpenView .op-step-host{touch-action:pan-y;overflow-x:clip}
 #lcLista,#tempMonthTable{overflow-x:hidden;touch-action:pan-y}
-@keyframes opSlideFallback{from{transform:translate3ar(--op-slide-offset),0,0);opacity:.78}to{transform:translate3d(0,0,0);opacity:1}}
+@keyframes opSlideFallback{from{transform:translate3d(var(--op-slide-offset),0,0);opacity:.78}to{transform:translate3d(0,0,0);opacity:1}}
 .op-slide-fallback{animation:opSlideFallback .32s cubic-bezier(.22,.8,.25,1) both!important}
 @media(prefers-reduced-motion:reduce){.op-slide-fallback{animation:none!important}}
 #checklistOpenView .op-step-host.op-step-table{overflow-x:clip;overflow-y:visible}
@@ -2112,6 +2112,11 @@ select:focus { background-color: rgba(77,212,220,.04); }
 }
 </style>
 <style id="operatto-quote-compact">
+#sheetStockView .q-observation{margin:10px 0 14px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface, #141a1e);display:grid;gap:6px;scroll-margin-bottom:100px;}
+#sheetStockView .q-observation label{font-weight:600;font-size:14px;color:var(--text);}
+#sheetStockView .q-observation .hint{font-size:12px;margin:0;}
+#sheetStockView .q-observation textarea{box-sizing:border-box;width:100%;min-height:86px;margin:0;padding:9px 10px;resize:vertical;font:inherit;font-size:16px;color:var(--text);background:var(--field);border:1px solid var(--field-border);border-radius:7px;}
+#sheetStockView .q-observation textarea:focus{border-color:var(--accent);outline:0;box-shadow:var(--ring);}
 #sheetStockView .q-list { display:grid; gap:5px; }
 #sheetStockView .q-card { display:grid; grid-template-columns:minmax(150px, 1fr) minmax(0, 2.4fr); align-items:center; gap:8px; padding:7px 10px; margin:0; border-radius:8px; box-shadow:none; }
 #sheetStockView .q-product { gap:7px; line-height:1.2; }
@@ -11992,13 +11997,14 @@ function sheetStockCategory(category) {
 }
 
 let sheetStockValues = {};
+let sheetStockObservation = "";
 let sheetStockDirty = false;
 let sheetStockLoadRequest = 0;
 let sheetStockLoadedDate = "";
 function sheetStockDraftKey(date) { return (activeStockTab === "Hortifruti" ? "operatto_hortifruti_draft_v1_" : "operatto_quote_draft_v1_") + (currentUserId || "local") + "_" + date; }
 function sheetStockSaveDraft(date) {
   if (!date) return;
-  try { localStorage.setItem(sheetStockDraftKey(date), JSON.stringify({ values: sheetStockValues, updated_at: new Date().toISOString() })); } catch (_) {}
+  try { localStorage.setItem(sheetStockDraftKey(date), JSON.stringify({ values: sheetStockValues, ...(sheetStockCatalog() === HORTIFRUTI_STOCK ? { observation: sheetStockObservation } : {}), updated_at: new Date().toISOString() })); } catch (_) {}
 }
 function sheetStockStatus(text, cls) {
   const el = document.getElementById("sheetStockStatus");
@@ -12017,7 +12023,7 @@ async function sheetStockOpen() {
   const orderOnly = catalog === HORTIFRUTI_STOCK;
   saveBtn.textContent = orderOnly ? "Salvar pedido" : "Salvar contagem";
   saveBtn.disabled = true;
-  sheetStockValues = {}; sheetStockDirty = false;
+  sheetStockValues = {}; sheetStockObservation = ""; sheetStockDirty = false;
   let localDraftRestored = false;
   const box = document.getElementById("sheetStockTable"); box.hidden = false; box.replaceChildren(mk("div", "loading", orderOnly ? "Carregando pedido salvo..." : "Carregando contagem salva..."));
   sheetStockStatus(orderOnly ? "Carregando pedidos..." : "Carregando contagens...", "hint");
@@ -12036,6 +12042,10 @@ async function sheetStockOpen() {
       if (result.error) throw result.error;
       const category = categories[i], savedItems = (result.data && Array.isArray(result.data.items) ? result.data.items : []);
       sheetStockValues[category] = {};
+      if (orderOnly) {
+        const savedNote = savedItems.find(item => item && typeof item.hortifruti_observation === "string");
+        sheetStockObservation = savedNote ? savedNote.hortifruti_observation : "";
+      }
       const used = new Set();
       catalog[category].forEach((product, index) => {
         let itemIndex = savedItems.findIndex((item, j) => !used.has(j) && item.source_index === index && item.product === product);
@@ -12052,6 +12062,7 @@ async function sheetStockOpen() {
       Object.keys(localDraft.values).forEach(category => {
         if (catalog[category] && localDraft.values[category]) sheetStockValues[category] = localDraft.values[category];
       });
+      if (orderOnly && typeof localDraft.observation === "string") sheetStockObservation = localDraft.observation;
       sheetStockDirty = true;
       localDraftRestored = true;
     }
@@ -12061,6 +12072,7 @@ async function sheetStockOpen() {
     try { localDraft = JSON.parse(localStorage.getItem(sheetStockDraftKey(date.value)) || "null"); } catch (_) {}
     if (!localDraft || !localDraft.values) { sheetStockStatus("Falha ao carregar da nuvem: " + friendlyError(error), "negative"); return; }
     sheetStockValues = localDraft.values; sheetStockDirty = true;
+    if (orderOnly && typeof localDraft.observation === "string") sheetStockObservation = localDraft.observation;
     localDraftRestored = true;
   }
   saveBtn.disabled = false;
@@ -12096,6 +12108,11 @@ async function sheetStockSave() {
         countFields.forEach(field => { item[field] = sheetStockParseCount(item[field], product, field); });
         return item;
       });
+      // Store order-level notes inside the existing JSON items, without adding a fake product or changing the database.
+      if (catalog === HORTIFRUTI_STOCK && items.length) {
+        items.forEach(item => { delete item.hortifruti_observation; });
+        items[0].hortifruti_observation = sheetStockObservation.trim();
+      }
       return { user_id: currentUserId, count_date: date, category: sheetStockCategory(category), employee: currentUser || "", items, updated_at: new Date().toISOString() };
     });
     const { error } = await supabaseClient.from("stock_quote_sessions").upsert(payloads, { onConflict: "user_id,count_date,category" });
@@ -12108,7 +12125,7 @@ async function sheetStockSave() {
   box.inert = false;
   btn.disabled = false;
 }
-function quotePdfDrawTables(doc, groups, date, responsible, hortifruti = false) {
+function quotePdfDrawTables(doc, groups, date, responsible, hortifruti = false, observation = "") {
   const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
   const margin = 24, gap = 12, colW = (pageW - margin * 2 - gap) / 2;
   const xs = [margin, margin + colW + gap], startY = 52, bottom = pageH - 22;
@@ -12149,6 +12166,19 @@ function quotePdfDrawTables(doc, groups, date, responsible, hortifruti = false) 
     needsFreshPage = doc.internal.getNumberOfPages() > pagesBefore;
     if (!needsFreshPage) ys[col] = doc.lastAutoTable.finalY + 5;
   });
+  if (hortifruti) {
+    let noteY = Math.max(startY, doc.lastAutoTable?.finalY || startY) + 12;
+    if (noteY + 36 > bottom) { doc.addPage(); drawHeader(); noteY = startY; }
+    doc.autoTable({
+      startY: noteY, theme: "grid",
+      margin: { left: margin, right: margin, top: startY, bottom: 22 },
+      head: [["OBSERVAÇÕES"]],
+      body: [[String(observation || "").trim() || "Sem observações."]],
+      styles: { font: "helvetica", fontSize: 9, cellPadding: 6, textColor: [25, 25, 25], overflow: "linebreak", valign: "top" },
+      headStyles: { fillColor: [240, 190, 20], textColor: [20, 20, 20], fontStyle: "bold", halign: "left" },
+      didDrawPage: drawHeader
+    });
+  }
   const pages = doc.internal.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i); doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(105, 110, 116);
@@ -12172,7 +12202,7 @@ function sheetStockPdf() {
       product, source_index: sourceIndex
     }))
   }));
-  quotePdfDrawTables(doc, groups, date, currentUser, hortifruti);
+  quotePdfDrawTables(doc, groups, date, currentUser, hortifruti, sheetStockObservation);
   sharePdf(doc, (hortifruti ? "operatto_hortifruti_" : "operatto_cotacao_") + date + ".pdf");
 }
 document.getElementById("sheetStockDate").addEventListener("change", event => {
@@ -12671,7 +12701,15 @@ function quoteCardsRender(box){
  const all=Object.entries(catalog).flatMap(([category,items])=>items.map((product,index)=>({category,product,index}))); let category='', query='', visible=[], pos=0, busy=false;
  const make=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls||'';if(txt!=null)e.textContent=txt;return e};
  box.replaceChildren(); const summary=make('div','q-summary'), ring=make('div','q-ring'), percent=make('strong'), info=make('div','q-summary-text'), progress=make('div'), total=make('div','q-stat'), done=make('div','q-stat'), doneNum=make('strong');ring.append(percent);info.append(make('strong','',hortifruti?'Progresso do pedido':'Progresso da contagem'),progress);total.append(make('span','','Total de itens'),make('strong','',all.length));done.append(make('span','','Concluídos'),doneNum);summary.append(info,total,done);box.append(summary);
- const filters=make('div','q-filters'), search=make('input','q-search'), list=make('div','q-list'), nav=make('div','q-nav'), prev=make('button','','‹'), counter=make('span'), next=make('button','','›'), save=make('button','q-next','Salvar e avançar');search.placeholder='Buscar produto...';search.type='search';search.setAttribute('aria-label','Buscar produto');[prev,next,save].forEach(b=>b.type='button');prev.setAttribute('aria-label','Produto anterior');next.setAttribute('aria-label','Próximo produto');nav.append(prev,counter,next,save);box.append(filters,search,list,nav);
+ const filters=make('div','q-filters'), search=make('input','q-search'), list=make('div','q-list'), nav=make('div','q-nav'), prev=make('button','','‹'), counter=make('span'), next=make('button','','›'), save=make('button','q-next','Salvar e avançar');search.placeholder='Buscar produto...';search.type='search';search.setAttribute('aria-label','Buscar produto');[prev,next,save].forEach(b=>b.type='button');prev.setAttribute('aria-label','Produto anterior');next.setAttribute('aria-label','Próximo produto');nav.append(prev,counter,next,save);box.append(filters,search,list);
+ if(hortifruti){
+   const note=make('section','q-observation'), label=make('label','','Observações'), hint=make('div','hint','Inclua produtos não listados, quantidades, unidades ou instruções do pedido.'), field=make('textarea');
+   field.id='hortifrutiObservation'; label.htmlFor=field.id; field.rows=3; field.placeholder='Ex.: 2 kg de mamão; 1 caixa de manga'; field.value=sheetStockObservation;
+   hint.id='hortifrutiObservationHint'; field.setAttribute('aria-describedby',hint.id);
+   field.addEventListener('input',()=>{sheetStockObservation=field.value;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');});
+   note.append(label,hint,field);box.append(note);
+ }
+ box.append(nav);
  function update(){const n=all.filter(r=>{const v=sheetStockValues[r.category]?.[String(r.index)]?.[hortifruti?'order':'stock'];try{return sheetStockParseCount(v,r.product,hortifruti?'pedido':'estoque')!==null}catch{return false}}).length;const pct=all.length?Math.round(n/all.length*100):0;percent.textContent=pct+'%';ring.style.setProperty('--pct',pct+'%');progress.textContent=n+' de '+all.length+' produtos';doneNum.textContent=n;}
  function select(i,scroll=false){pos=Math.max(0,Math.min(i,visible.length-1));const cards=[...list.children];cards.forEach((c,j)=>c.classList.toggle('active',j===pos));counter.textContent=visible.length?(pos+1)+' de '+visible.length:'0 de 0';prev.disabled=busy||pos===0;next.disabled=busy||pos>=visible.length-1;save.disabled=busy||!visible.length;save.textContent=pos===visible.length-1?(hortifruti?'Salvar pedido':'Salvar contagem'):'Salvar e avançar';if(scroll&&cards[pos]){cards[pos].classList.remove('q-flash');void cards[pos].offsetWidth;cards[pos].classList.add('q-flash');cards[pos].scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});cards[pos].querySelector('input')?.focus({preventScroll:true});}}
  function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product, hortifruti);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[...(hortifruti?[]:[['stock','Estoque']]),['order',hortifruti?'Pedido':'Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
@@ -12722,3 +12760,6 @@ function quoteCardsRender(box){
 </script>
 </body>
 </html>
+
+
+
