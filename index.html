@@ -2138,6 +2138,36 @@ select:focus { background-color: rgba(77,212,220,.04); }
  #sheetStockView .q-nav { padding:6px 8px calc(6px + env(safe-area-inset-bottom)); gap:5px; }
 }
 </style>
+<style id="operatto-sauce-cards">
+#sauceRoot{--q-card:var(--surface);--q-border:var(--border);--q-green:var(--accent);color:var(--text);}
+#sauceRoot .q-summary{padding:8px 10px;gap:10px;margin:6px 0;border-radius:8px;box-shadow:none;font-size:12px;}
+#sauceRoot .q-stat strong{font-size:17px;}
+#sauceRoot .sauce-progress-track{height:4px;background:var(--field-border);overflow:hidden;border-radius:4px;margin-top:6px;}
+#sauceProgressFill{height:100%;width:0;background:var(--accent);border-radius:4px;}
+#sauceRoot .q-search{width:100%;margin:4px 0 8px;}
+#sauceRoot .q-list{display:grid;gap:5px;}
+#sauceRoot .q-card{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,2.4fr);align-items:center;gap:8px;padding:7px 10px;margin:0;border-radius:8px;box-shadow:none;min-width:0;}
+#sauceRoot .q-card[hidden],#sauceRoot #sauceNoResults[hidden]{display:none!important;}
+#sauceRoot .q-card:focus-within{border-color:var(--accent);}
+#sauceRoot .q-product{gap:7px;line-height:1.2;}
+#sauceRoot .q-product strong{font-size:13px;overflow-wrap:anywhere;flex:1;min-width:0;}
+#sauceRoot .q-product svg{width:28px;height:28px;padding:4px;border-radius:6px;display:block;}
+#sauceRoot .sauce-check{font-size:11px;color:var(--accent-text);white-space:nowrap;margin-left:auto;}
+#sauceRoot .sauce-check[hidden]{display:none!important;}
+#sauceRoot .q-fields{display:grid;grid-template-columns:repeat(3,minmax(0,120px));justify-content:end;gap:6px;min-width:0;}
+#sauceRoot .sauce-field{display:grid;gap:3px;align-content:end;min-width:0;}
+#sauceRoot .sauce-field-label{font-size:10px;line-height:1.15;text-align:center;color:var(--muted);}
+#sauceRoot .q-fields input{box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:34px;height:34px;padding:4px 2px;margin:0;border-radius:6px;font-size:16px;}
+@media(max-width:700px){
+ #sauceRoot .q-card{grid-template-columns:minmax(0,1fr);gap:5px;padding:6px 8px;}
+ #sauceRoot .q-product{flex:none;}
+ #sauceRoot .q-fields{grid-template-columns:repeat(3,minmax(0,1fr));justify-content:stretch;}
+ #sauceRoot .q-fields input{height:36px;min-height:36px;}
+}
+@media(max-width:360px){
+ #sauceRoot .q-fields{gap:4px;}
+}
+</style>
 </head>
 
 <body>
@@ -2387,16 +2417,17 @@ select:focus { background-color: rgba(77,212,220,.04); }
       <div class="sauce-head">
         <div>
           <h2 class="section-heading">Contagem de molhos</h2>
-          <div class="hint">Catálogo da planilha versão 10.2026. Use +1 ou edite a contagem; preencha o pedido quando necessário.</div>
+          <div class="hint">Digite a contagem. Preencha vendas e pedido quando necessário.</div>
         </div>
         <div class="sauce-date"><label for="sauceDate">Data da contagem</label><input id="sauceDate" type="date"></div>
       </div>
-      <div class="sauce-table-wrap">
-        <table class="sauce-table">
-          <thead id="sauceItemsHead"><tr><th>MOLHO</th><th style="text-align:center">CONTAGEM</th><th style="text-align:center">VENDAS</th><th style="text-align:center">PEDIDO</th></tr></thead>
-          <tbody id="sauceItems"><tr><td colspan="4" class="loading">Carregando...</td></tr></tbody>
-        </table>
+      <div class="q-summary sauce-progress">
+        <div class="q-summary-text"><strong>Progresso da contagem</strong><div id="sauceProgressText" role="status" aria-live="polite">Carregando...</div><div class="sauce-progress-track"><div id="sauceProgressFill"></div></div></div>
+        <div class="q-stat"><span>Contados</span><strong id="sauceProgressNumber">0 / 0</strong></div>
       </div>
+      <input type="search" class="q-search" id="sauceSearch" placeholder="Buscar molho ou produto..." aria-label="Buscar molho ou produto" autocomplete="off">
+      <div class="q-list" id="sauceItems"><div class="loading">Carregando...</div></div>
+      <div id="sauceNoResults" class="hint" hidden>Nenhum produto encontrado.</div>
       <div class="sauce-actions">
         <button type="button" id="sauceSaveBtn">Salvar contagem</button>
         <button type="button" class="btn-edit" id="saucePdfBtn">Gerar PDF</button>
@@ -11608,93 +11639,91 @@ function sauceDefaultValues(items) {
   });
   return result;
 }
+function sauceProductIcon(product) {
+  const types = ["shrimp","shrimp","cheese","lemon","passion","chicken","nuts","fish","coconut","fish","bowl","jar","bowl","sachet","tomato","pumpkin","banana","apple","banana","mushroom","tomato","bag","bag","fish","bottle","toast","pepper","steak","fish","fish","shrimp","fish","pastry","shrimp","fish","pastry","fish","cup","cup","tag","tray"];
+  const path = quoteIconPaths[types[product.row - 4]] || quoteIconPaths.sachet;
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
+}
+function sauceIsCounted(product) {
+  const value = sauceParseQuantity(sauceValues[product.row]?.count);
+  return value !== null && Number.isFinite(value) && value >= 0;
+}
+function sauceUpdateProgress() {
+  const total = SAUCE_CATALOG.length;
+  const done = SAUCE_CATALOG.filter(sauceIsCounted).length;
+  sauceEl("sauceProgressText").textContent = done === total ? "Todos os produtos contados" : (total - done) + " produtos restantes";
+  sauceEl("sauceProgressNumber").textContent = done + " / " + total;
+  sauceEl("sauceProgressFill").style.width = (total ? done / total * 100 : 0) + "%";
+}
+function sauceSearchText(value) {
+  return String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+}
+function sauceFilterCards() {
+  const query = sauceSearchText(sauceEl("sauceSearch").value.trim());
+  let visible = 0;
+  Array.from(sauceEl("sauceItems").children).forEach(card => {
+    if (!card.dataset.product) return;
+    card.hidden = !sauceSearchText(card.dataset.product).includes(query);
+    if (!card.hidden) visible++;
+  });
+  sauceEl("sauceNoResults").hidden = visible > 0;
+}
 function sauceRenderItems() {
   const body = sauceEl("sauceItems");
   if (!body) return;
-  sauceEl("sauceItemsHead").innerHTML = '<tr><th>MOLHO</th><th style="text-align:center">CONTAGEM</th><th style="text-align:center">VENDAS</th><th style="text-align:center">PEDIDO</th></tr>';
+  const make = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    el.className = cls || "";
+    if (text != null) el.textContent = text;
+    return el;
+  };
   sauceEl("sauceSaveBtn").textContent = "Salvar contagem";
   sauceEl("saucePdfBtn").textContent = "Gerar PDF";
   body.replaceChildren();
   SAUCE_CATALOG.forEach(product => {
     const values = sauceValues[product.row] || { count: "", order: "", sales: "" };
-    const row = document.createElement("tr");
-    const name = document.createElement("td");
-    name.textContent = product.name;
-
-    const countCell = document.createElement("td");
-    countCell.className = "sauce-qty";
-    const countControl = document.createElement("div");
-    countControl.className = "sauce-count-control";
-    const minus = document.createElement("button");
-    minus.type = "button";
-    minus.textContent = "−";
-    minus.setAttribute("aria-label", "Diminuir contagem de " + product.name);
-    const countInput = document.createElement("input");
-    countInput.type = "text";
-    countInput.inputMode = "decimal";
-    countInput.autocomplete = "off";
-    countInput.placeholder = "0";
-    countInput.value = values.count;
-    countInput.setAttribute("aria-label", "Contagem de " + product.name);
-    const plus = document.createElement("button");
-    plus.type = "button";
-    plus.textContent = "+1";
-    plus.setAttribute("aria-label", "Adicionar um à contagem de " + product.name);
-    const updateCount = () => {
-      if (!sauceValues[product.row]) sauceValues[product.row] = { count: "", order: "", sales: "" };
-      sauceValues[product.row].count = countInput.value;
-      sauceDirty = true;
-      sauceSaveDraft(sauceEl("sauceDate").value);
-      sauceSetStatus("Há alterações sem salvar.", "warning");
+    const card = make("article", "q-card");
+    card.dataset.product = product.name;
+    const name = make("div", "q-product");
+    const icon = make("span"); icon.innerHTML = sauceProductIcon(product);
+    const check = make("span", "sauce-check", "Contado");
+    check.hidden = !sauceIsCounted(product);
+    name.append(icon, make("strong", "", product.name), check);
+    const fields = make("div", "q-fields");
+    const field = (label, id) => {
+      const wrap = make("div", "sauce-field");
+      const title = make("label", "sauce-field-label", label);
+      title.htmlFor = id; wrap.append(title); return wrap;
     };
-    countInput.addEventListener("input", updateCount);
-    minus.addEventListener("click", () => {
-      const value = Math.max(0, (sauceParseQuantity(countInput.value) || 0) - 1);
-      countInput.value = String(Number(value.toFixed(6)));
-      updateCount();
-    });
-    plus.addEventListener("click", () => {
-      const value = (sauceParseQuantity(countInput.value) || 0) + 1;
-      countInput.value = String(Number(value.toFixed(6)));
-      updateCount();
-    });
-    countControl.append(minus, countInput, plus);
-    countCell.appendChild(countControl);
-
-    const orderCell = document.createElement("td");
-    const orderInput = document.createElement("input");
-    orderInput.className = "sauce-order";
-    orderInput.type = "text";
-    orderInput.inputMode = "decimal";
-    orderInput.autocomplete = "off";
-    orderInput.placeholder = "—";
-    orderInput.value = values.order;
-    orderInput.setAttribute("aria-label", "Pedido de " + product.name);
-    orderInput.addEventListener("input", () => {
+    const update = (key, input) => {
       if (!sauceValues[product.row]) sauceValues[product.row] = { count: "", order: "", sales: "" };
-      sauceValues[product.row].order = orderInput.value;
+      sauceValues[product.row][key] = input.value;
       sauceDirty = true;
       sauceSaveDraft(sauceEl("sauceDate").value);
       sauceSetStatus("Há alterações sem salvar.", "warning");
+      check.hidden = !sauceIsCounted(product);
+      if (key === "count") sauceUpdateProgress();
+    };
+    const quantityInput = (key, label, id, placeholder) => {
+      const input = make("input", key === "count" ? "" : "sauce-order");
+      input.id = id; input.type = "text"; input.inputMode = "decimal"; input.autocomplete = "off";
+      input.placeholder = placeholder; input.value = values[key] ?? "";
+      input.setAttribute("aria-label", label + " de " + product.name);
+      input.addEventListener("input", () => update(key, input));
+      return input;
+    };
+    const countId = "sauce-count-" + product.row;
+    const count = field("Contagem", countId);
+    count.append(quantityInput("count", "Contagem", countId, "0"));
+    fields.append(count);
+    [["sales","Vendas"],["order","Pedido"]].forEach(([key, label]) => {
+      const id = "sauce-" + key + "-" + product.row, wrap = field(label, id);
+      wrap.append(quantityInput(key, label, id, "—")); fields.append(wrap);
     });
-    orderCell.appendChild(orderInput);
-    const salesCell = document.createElement("td");
-    const salesInput = document.createElement("input");
-    salesInput.className = "sauce-order";
-    salesInput.type = "text"; salesInput.inputMode = "decimal"; salesInput.autocomplete = "off";
-    salesInput.placeholder = "—"; salesInput.value = values.sales;
-    salesInput.setAttribute("aria-label", "Vendas de " + product.name);
-    salesInput.addEventListener("input", () => {
-      if (!sauceValues[product.row]) sauceValues[product.row] = { count: "", order: "", sales: "" };
-      sauceValues[product.row].sales = salesInput.value;
-      sauceDirty = true;
-      sauceSaveDraft(sauceEl("sauceDate").value);
-      sauceSetStatus("Há alterações sem salvar.", "warning");
-    });
-    salesCell.appendChild(salesInput);
-    row.append(name, countCell, salesCell, orderCell);
-    body.appendChild(row);
+    card.append(name, fields); body.append(card);
   });
+  sauceUpdateProgress();
+  sauceFilterCards();
 }
 function sauceCollectItems() {
   const items = [];
@@ -11922,6 +11951,7 @@ sauceEl("sauceDate").addEventListener("change", async event => {
   sauceRenderItems();
   await sauceLoadHistory(input.value);
 });
+sauceEl("sauceSearch").addEventListener("input", sauceFilterCards);
 sauceEl("sauceSaveBtn").addEventListener("click", sauceSave);
 sauceEl("saucePdfBtn").addEventListener("click", () => sauceGeneratePdf(null));
 </script>
@@ -12760,6 +12790,3 @@ function quoteCardsRender(box){
 </script>
 </body>
 </html>
-
-
-
