@@ -2389,6 +2389,8 @@ body.readonly-owner #readonlyOwnerView{
   #readonlyOwnerView .iv-subnav-btn{flex:1 1 0;white-space:normal;line-height:1.2;padding:8px 6px;font-size:12px}
   #readonlyOwnerView .iv-record-row>.iv-pdf{width:48px}
 }
+
+#readonlyOwnerView .iv-sync-line{color:var(--iv-muted);font-size:11px;margin:0 0 10px}#readonlyOwnerView .iv-sync-line.iv-sync-error{color:#e9a08e}
 </style>
 </head>
 
@@ -4645,7 +4647,7 @@ body.readonly-owner #readonlyOwnerView{
   }
 
   function showLogin(infoMessage) {
-    document.body.classList.remove("readonly-owner"); document.getElementById("readonlyOwnerView")?.remove(); document.querySelectorAll(".iv-side").forEach(n=>n.remove());
+    document.body.classList.remove("readonly-owner"); document.getElementById("readonlyOwnerView")?._stopSync?.(); document.getElementById("readonlyOwnerView")?.remove(); document.querySelectorAll(".iv-side").forEach(n=>n.remove());
     clearInterval(opAlertsTimer); document.getElementById("opAlertsBtn").hidden=true; if(document.getElementById("opAlertsDialog").open) document.getElementById("opAlertsDialog").close();
     currentUser = null;
     currentUserId = null;
@@ -4735,7 +4737,7 @@ body.readonly-owner #readonlyOwnerView{
 
   function openReadonlyOwner() {
     document.body.classList.add("readonly-owner");
-    document.getElementById("readonlyOwnerView")?.remove();
+    document.getElementById("readonlyOwnerView")?._stopSync?.(); document.getElementById("readonlyOwnerView")?.remove();
     const root=document.createElement("section"); root.id="readonlyOwnerView";
     const modules={spreadsheet_checklists:"Checklists operacionais e gerenciais",cleaning_checklists:"Limpeza",equipment_temperature_monthly:"Temperaturas mensais",temperature_readings:"Aferições",products:"Estoque",movements:"Movimentações",equipment:"Equipamentos",stock_quote_sessions:"Cotações e pedidos",sauce_count_sessions:"Contagem de molhos",cooking_records:"Cozimento",cooking_days:"Dias de cozimento",oil_checks:"Qualidade do óleo",grease_trap_cleanings:"Caixas de gordura",preventive_maintenance_logs:"Manutenção",raw_material_receipts:"Recebimento de matéria-prima",operatto_alertas:"Alertas",operatto_activity_log:"Atividade da equipe"};
     const names={abertura:"Abertura da casa",producao:"Produção",salao:"Salão",copa:"Copa",fechamento_casa:"Fechamento da casa",fechamento:"Abertura e fechamento",higiene_conduta:"Higiene e conduta",higienizacao_semanal_mensal:"Higienização semanal e mensal"};
@@ -4757,6 +4759,7 @@ body.readonly-owner #readonlyOwnerView{
     const periodSeg=el("div",undefined,tools,"iv-seg");periodSeg.setAttribute("role","group");periodSeg.setAttribute("aria-label","Período dos gráficos");
     [["7","7 dias"],["15","15 dias"],["30","30 dias"]].forEach(([v,t])=>{const b=el("button",t,periodSeg);b.type="button";b.dataset.v=v;b.setAttribute("aria-pressed",String(v===period.value));b.onclick=()=>{period.value=v;periodSeg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));period.onchange&&period.onchange();};});
     const refresh=el("button",undefined,tools,"iv-ghost");refresh.type="button";refresh.setAttribute("aria-label","Atualizar dados");icon("refresh",refresh);el("span","Atualizar",refresh,"iv-lbl");
+    const syncLine=el("p","Sincronização automática · 30 s",root,"iv-sync-line");syncLine.setAttribute("role","status");
     const nav=el("nav",undefined,root,"iv-nav");nav.setAttribute("aria-label","Menu da proprietária");
     document.querySelectorAll(".iv-side").forEach(n=>n.remove());
     const sideNav=document.createElement("nav");sideNav.className="iv-side";sideNav.setAttribute("aria-label","Menu da proprietária");el("div","CONSULTA",sideNav,"iv-side-label");
@@ -4789,7 +4792,7 @@ body.readonly-owner #readonlyOwnerView{
     countKinds.forEach(([key,title])=>{const b=el("button",title,countNav,"iv-subnav-btn");b.type="button";b.setAttribute("aria-pressed",String(key===selectedKind));b.onclick=()=>{selectedKind=key;Object.entries(kindButtons).forEach(([k,button])=>button.setAttribute("aria-pressed",String(k===key)));renderCounts();};kindButtons[key]=b;});
     const countStatus=el("p","Carregando contagens…",countArea,"iv-muted");countStatus.setAttribute("role","status");
     const countCards=el("div",undefined,countArea,"iv-count-grid");
-    let countRows=[],countReq=0,countReady=false,countPartial=false,countDateChosen=false;
+    let countRows=[],countReq=0,countReady=false,countPartial=false,countDateChosen=false,countBusy=false;
     function pdfTable(doc,head,body,startY=92){
       doc.autoTable({startY,head:[head],body,theme:"grid",margin:{left:38,right:38,top:30,bottom:35},styles:{font:"helvetica",fontSize:9,cellPadding:5,overflow:"linebreak",valign:"top"},headStyles:{fillColor:[48,76,82],textColor:[255,255,255]}});
     }
@@ -4855,8 +4858,9 @@ body.readonly-owner #readonlyOwnerView{
         });
       });
     }
-    async function loadCounts(){
-      const token=++countReq;countReady=false;countCards.replaceChildren();countStatus.textContent="Carregando contagens…";
+    async function loadCounts(silent=false){
+      if(countBusy)return;countBusy=true;const token=++countReq;
+      if(!countReady){countCards.replaceChildren();countStatus.textContent="Carregando contagens…";}
       try{
         const result=await Promise.all(["stock_quote_sessions","sauce_count_sessions"].map(async table=>{
           const rows=[];let partial=false;
@@ -4869,10 +4873,15 @@ body.readonly-owner #readonlyOwnerView{
           return {rows,partial};
         }));
         if(token!==countReq||!root.isConnected)return;
-        countRows=result.flatMap(x=>x.rows);countPartial=result.some(x=>x.partial);countReady=true;
+        const next=result.flatMap(x=>x.rows),partial=result.some(x=>x.partial);
+        const changed=!countReady||partial!==countPartial||JSON.stringify(next)!==JSON.stringify(countRows);
+        countRows=next;countPartial=partial;countReady=true;countDate.max=checklistClock().date;
+        const oldDate=countDate.value;
         if(!countDateChosen){const dates=countRows.map(x=>dateOf(x.row)).filter(d=>d&&d<=countDate.max).sort();if(dates.length)countDate.value=dates[dates.length-1];}
-        renderCounts();
-      }catch(e){if(token===countReq)countStatus.textContent="Não foi possível carregar as contagens: "+friendlyError(e);}
+        if(changed||oldDate!==countDate.value||!silent)renderCounts();
+        markSync();
+      }catch(e){if(token===countReq){countStatus.textContent="Não foi possível atualizar as contagens: "+friendlyError(e);markSync(e);}}
+      finally{if(token===countReq)countBusy=false;}
     }
     countDate.onchange=()=>{countDateChosen=true;renderCounts();};
     function exportRecord(table,r){
@@ -4899,15 +4908,21 @@ body.readonly-owner #readonlyOwnerView{
     const recStatus=el("p","Carregando registros…",records,"iv-muted");recStatus.setAttribute("role","status");
     const list=el("div",undefined,records,"iv-record-list");const more=el("button","Carregar mais",records);more.type="button";more.hidden=true;more.className="iv-more";
     let all=[],loaded=[],offset=0,recordReq=0,overviewReq=0,truncated=false;
-    let activeView="home",recordsMode="",visibleLimit=12,hasMore=false,recordsBusy=false;
+    let activeView="home",recordsMode="",visibleLimit=12,hasMore=false,recordsBusy=false,overviewBusy=false,overviewDate="";
+    function markSync(error){
+      if(!root.isConnected)return;
+      syncLine.textContent=error?"Falha na atualização · tentando novamente em 30 s":"Sincronizado às "+new Date().toLocaleTimeString("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" · atualização a cada 30 s";
+      syncLine.classList.toggle("iv-sync-error",!!error);
+    }
     function switchView(key){
       activeView=key;const target=key==="reports"||key==="checklists"?"records":key;
       Object.entries(pages).forEach(([k,p])=>p.hidden=k!==target);
       Object.entries(navButtons).forEach(([k,bs])=>bs.forEach(b=>b.setAttribute("aria-pressed",String(k===key))));const crumb=document.getElementById("crumb");if(crumb)crumb.textContent=(navDefs.find(d=>d[0]===key)||[,"Resumo"])[1];if(typeof closeSidebar==="function")closeSidebar();window.scrollTo(0,0);
       const showPeriod=key==="home"||key==="performance";periodSeg.hidden=!showPeriod;status.hidden=!showPeriod;
       refresh.disabled=false;
-      if(target==="counts"&&!countReady)loadCounts();
-      if(target==="records"&&recordsMode!==key){recordsMode=key;configureRecords(key);}
+      if(target==="counts")loadCounts(countReady);
+      else if(target==="records"){if(recordsMode!==key){recordsMode=key;configureRecords(key);}else refreshRecords();}
+      else loadOverview(true);
     }
     function renderOverview(){
       const today=checklistClock().date; const days=Number(period.value);const date=new Date(today+"T12:00:00Z");date.setUTCDate(date.getUTCDate()-days+1);const start=date.toISOString().slice(0,10);
@@ -4932,7 +4947,19 @@ body.readonly-owner #readonlyOwnerView{
       if(truncated)status.textContent="Indicadores parciais: limite de registros atingido.";
       else status.textContent="Período: "+fmt(start)+" a "+fmt(today)+" · dados de checklists salvos.";
     }
-    async function loadOverview(){const token=++overviewReq;status.textContent="Atualizando indicadores…";if(activeView==="home"||activeView==="performance")refresh.disabled=true;try{const rows=[];truncated=false;for(let i=0;i<20;i++){const {data,error}=await supabaseClient.rpc("operatto_viewer_records",{p_table:"spreadsheet_checklists",p_offset:i*100});if(token!==overviewReq||!root.isConnected)return;if(error)throw error;const page=data||[];rows.push(...page.slice(0,100).map(x=>x.row_data));if(page.length<=100)break;if(i===19)truncated=true;}all=rows;renderOverview();}catch(e){if(token===overviewReq)status.textContent="Não foi possível atualizar os indicadores: "+friendlyError(e);}finally{if(token===overviewReq)refresh.disabled=false;}}
+    async function loadOverview(silent=false){
+      if(overviewBusy)return;overviewBusy=true;const token=++overviewReq;
+      if(!silent){status.textContent="Atualizando indicadores…";if(activeView==="home"||activeView==="performance")refresh.disabled=true;}
+      try{const rows=[];let partial=false;for(let i=0;i<20;i++){
+        const {data,error}=await supabaseClient.rpc("operatto_viewer_records",{p_table:"spreadsheet_checklists",p_offset:i*100});if(token!==overviewReq||!root.isConnected)return;if(error)throw error;
+        const page=data||[];rows.push(...page.slice(0,100).map(x=>x.row_data));if(page.length<=100)break;if(i===19)partial=true;
+      }
+      const today=checklistClock().date;const changed=overviewDate!==today||partial!==truncated||JSON.stringify(rows)!==JSON.stringify(all);
+      all=rows;truncated=partial;overviewDate=today;if(changed||!silent)renderOverview();markSync();
+      }catch(e){if(token===overviewReq){status.textContent="Não foi possível atualizar os indicadores: "+friendlyError(e);markSync(e);}}
+      finally{if(token===overviewReq){overviewBusy=false;refresh.disabled=false;}}
+    }
+
     function record(row){
       const rowWrap=el("div",undefined,list,"iv-record-row");const card=el("details",undefined,rowWrap,"iv-record");const summary=el("summary",undefined,card);const name=names[row.checklist_key]||row.name||row.product_name||row.detail||modules[select.value];el("strong",name,summary);el("span",[fmt(dateOf(row)),row.employee||row.responsible||row.registrado_por||""].filter(Boolean).join(" · "),summary,"iv-muted");
       if(operational.includes(row.checklist_key)){const c=count(row);const tg=el("span",undefined,summary,c.nc?"iv-tag iv-danger":"iv-tag");tg.setAttribute("aria-label",c.ok+" conformes, "+c.nc+" não conformes");el("span",c.ok+" C",tg,"iv-c");el("span","·",tg,"iv-sep");el("span",c.nc+" NC",tg,c.nc?"iv-nc":"");}
@@ -4951,14 +4978,39 @@ body.readonly-owner #readonlyOwnerView{
     }
     async function loadRecords(append=false){
       const token=++recordReq;if(!append){offset=0;loaded=[];visibleLimit=12;hasMore=false;list.replaceChildren();}recordsBusy=true;more.disabled=true;more.hidden=true;recStatus.textContent="Carregando registros…";
-      try{const {data,error}=await supabaseClient.rpc("operatto_viewer_records",{p_table:select.value,p_offset:offset});if(token!==recordReq||!root.isConnected)return;if(error)throw error;const page=data||[];loaded.push(...page.slice(0,100).map(x=>x.row_data));offset+=Math.min(page.length,100);hasMore=page.length>100;recordsBusy=false;renderRecords();}
-      catch(e){if(token===recordReq){recordsBusy=false;more.disabled=false;more.hidden=!append;recStatus.textContent="Não foi possível consultar os registros: "+friendlyError(e);}}
+      try{const {data,error}=await supabaseClient.rpc("operatto_viewer_records",{p_table:select.value,p_offset:offset});if(token!==recordReq||!root.isConnected)return;if(error)throw error;const page=data||[];loaded.push(...page.slice(0,100).map(x=>x.row_data));offset+=Math.min(page.length,100);hasMore=page.length>100;recordsBusy=false;renderRecords();markSync();}
+      catch(e){if(token===recordReq){recordsBusy=false;more.disabled=false;more.hidden=!append;recStatus.textContent="Não foi possível consultar os registros: "+friendlyError(e);markSync(e);}}
+    }
+    async function refreshRecords(){
+      if(recordsBusy||!recordsMode)return;const token=++recordReq,table=select.value,limit=Math.max(100,Math.ceil(loaded.length/100)*100);
+      recordsBusy=true;more.disabled=true;
+      try{
+        const next=[];let nextHasMore=false;
+        for(let i=0;i<limit;i+=100){
+          const {data,error}=await supabaseClient.rpc("operatto_viewer_records",{p_table:table,p_offset:i});
+          if(token!==recordReq||!root.isConnected||select.value!==table)return;
+          if(error)throw error;const page=data||[];next.push(...page.slice(0,100).map(x=>x.row_data));nextHasMore=page.length>100;if(!nextHasMore)break;
+        }
+        const changed=nextHasMore!==hasMore||JSON.stringify(next)!==JSON.stringify(loaded);loaded=next;offset=next.length;hasMore=nextHasMore;
+        if(changed||!list.children.length)renderRecords();markSync();
+      }catch(e){if(token===recordReq)markSync(e);}
+      finally{if(token===recordReq){recordsBusy=false;more.disabled=false;}}
+    }
+    function syncActive(){
+      if(!root.isConnected||document.hidden)return;
+      if(activeView==="home"||activeView==="performance")loadOverview(true);
+      else if(activeView==="counts")loadCounts(true);
+      else refreshRecords();
     }
     select.onchange=()=>{search.value="";loadRecords();};search.oninput=()=>{visibleLimit=12;renderRecords();};
     period.onchange=()=>{if(all.length||!refresh.disabled)renderOverview();};
-    refresh.onclick=()=>{if(activeView==="home"||activeView==="performance")loadOverview();else if(activeView==="counts")loadCounts();else loadRecords();};
+    refresh.onclick=()=>{if(activeView==="home"||activeView==="performance")loadOverview();else if(activeView==="counts")loadCounts();else refreshRecords();};
     more.onclick=()=>{if(recordsBusy)return;const q=search.value.trim().toLowerCase();const n=loaded.filter(x=>!q||JSON.stringify(x).toLowerCase().includes(q)).length;visibleLimit+=12;if(visibleLimit>n&&hasMore)loadRecords(true);else renderRecords();};
     appMain.append(root);loadOverview();
+    const timer=setInterval(()=>{if(!root.isConnected){root._stopSync();return;}syncActive();},30000);
+    const onVisibility=()=>{if(!document.hidden)syncActive();};
+    document.addEventListener("visibilitychange",onVisibility);window.addEventListener("focus",syncActive);
+    root._stopSync=()=>{clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("focus",syncActive);};
   }
   async function enterApp(user) {
     currentUserId = user.id;
