@@ -4740,6 +4740,7 @@ async function showWineRecovery(){
   const note=add('p','Conferindo o que já está salvo…');
   const button=add('button','Recuperar Vinhos');button.type='button';button.hidden=true;
   async function remote(){
+    await requireQuoteSession(uid);
     const {data,error}=await supabaseClient.from('stock_quote_sessions').select('items').eq('user_id',uid).eq('count_date',day).eq('category','Vinhos').maybeSingle();
     if(error)throw error;
     return data?.items||[];
@@ -4762,6 +4763,8 @@ async function showWineRecovery(){
         note.textContent='A cópia local mudou. Confira a lista atualizada antes de recuperar.';
         button.textContent='Conferir de novo';button.onclick=showWineRecovery;return;
       }
+      await requireQuoteSession(uid);
+      if(!current())return;
       note.textContent='Recuperando quantidades…';
       const {error}=await supabaseClient.rpc('operatto_quote_fields',{p_day:day,p_employee:currentUser||'',p_changes:missing});
       if(error)throw error;
@@ -4770,9 +4773,9 @@ async function showWineRecovery(){
       const n=missing.filter(x=>String(stock(saved,x)??'').trim()!==''&&Number(stock(saved,x))===x.value).length;
       note.textContent=n+' de '+missing.length+' quantidades confirmadas no Supabase. A cópia local foi preservada.';
       button.hidden=n===missing.length;
-    }catch{
+    }catch(e){
       if(!current())return;
-      note.textContent='A conexão não confirmou os valores. A cópia local foi preservada.';
+      note.textContent=quoteAuthError(e)?'Entre novamente na mesma conta e reabra o link de recuperação. A cópia local foi preservada.':'A conexão não confirmou os valores. A cópia local foi preservada.';
       button.hidden=false;button.textContent='Conferir de novo';button.onclick=showWineRecovery;
     }finally{button.disabled=false}
   }
@@ -12685,13 +12688,42 @@ function sheetStockStatus(text, cls) {
   el.textContent = text || "";
   el.className = "sauce-status sim " + (cls || "");
 }
+async function requireQuoteSession(uid){
+  const {data,error}=await supabaseClient.auth.getSession();
+  if(error && error.name==='AuthRetryableFetchError')throw error;
+  if(!uid || error || data?.session?.user?.id!==uid || currentUserId!==uid){
+    const err=new Error('Entre novamente com a mesma conta.');
+    err.quoteAuth=true;
+    throw err;
+  }
+}
+function quoteAuthError(e){
+  return !!e?.quoteAuth || e?.status===401 || ['PGRST301','PGRST303','session_not_found','refresh_token_not_found'].includes(e?.code);
+}
+function quoteLoginNotice(){
+  const el=document.getElementById('sheetStockStatus');
+  if(el.querySelector('a'))return;
+  sheetStockStatus('Sessão interrompida. Mantenha esta aba aberta. Entre na mesma conta em outra aba e volte aqui. ', 'negative');
+  const link=document.createElement('a');
+  link.href=location.pathname; link.target='_blank';link.rel='noopener';link.style.color='inherit';
+  link.textContent='Entrar novamente';
+  el.append(link);
+}
 let liveQuote=null;
 function startLiveQuote(date,catalog){
  const uid=currentUserId, request=sheetStockLoadRequest, key=sheetStockDraftKey(date)+'_fields';
  const pending=new Map();
  const valid=()=>liveQuote===state && uid===currentUserId && request===sheetStockLoadRequest && catalog===sheetStockCatalog() && document.getElementById('sheetStockDate').value===date;
- let timer,writing,reading=false,version=0;
- const persist=()=>{sheetStockDirty=!!pending.size;try{if(pending.size)localStorage.setItem(key,JSON.stringify([...pending.values()]));else localStorage.removeItem(key)}catch{}};
+ let timer,writing,reading=false,version=0,stored=true;
+ const notifyFailure=(e,readingOnly=false)=>{
+   if(!valid())return;
+   if(!stored && pending.size){
+     sheetStockStatus('Sem espaço para o rascunho. Não feche a aba. Guarde a contagem em PDF.','negative');
+   }else if(quoteAuthError(e))quoteLoginNotice();
+   else if(!readingOnly)sheetStockStatus('Alterações pendentes. '+(e.message||friendlyError(e)),'negative');
+   else if(!pending.size)sheetStockStatus('Não foi possível atualizar a contagem. Tentando novamente.','warning');
+ };
+ const persist=()=>{sheetStockDirty=!!pending.size;try{if(pending.size)localStorage.setItem(key,JSON.stringify([...pending.values()]));else localStorage.removeItem(key);stored=true}catch{stored=false}};
  const state={pending,valid,change(category,index,field,value){
    if(!valid())return;
    const id=JSON.stringify([category,index,field]);
@@ -12706,14 +12738,16 @@ function startLiveQuote(date,catalog){
    writing=(async()=>{
     try{
      const changes=batch.map(([,x])=>({...x,category:sheetStockCategory(x.category),value:['counted','hortifruti_observation'].includes(x.field)?x.value:sheetStockParseCount(x.value,x.product,x.field)}));
-     const {error}=await supabaseClient.rpc('operatto_quote_fields',{p_day:date,p_employee:currentUser||'',p_changes:changes});
-     if(error)throw error;
+     await requireQuoteSession(uid);
+     if(!valid())return;
+     const {error,status}=await supabaseClient.rpc('operatto_quote_fields',{p_day:date,p_employee:currentUser||'',p_changes:changes});
+     if(error)throw Object.assign(error,{status});
      if(!valid())return;
      version++;
      for(const [id,x] of batch)if(pending.get(id)===x)pending.delete(id);
      persist();
      if(!pending.size)sheetStockStatus('Contagem sincronizada.','positive');
-    }catch(e){if(valid())sheetStockStatus('Alterações pendentes. '+(e.message||friendlyError(e)),'negative')}
+    }catch(e){notifyFailure(e)}
    })();
    await writing;writing=null;
  }
@@ -12721,9 +12755,11 @@ function startLiveQuote(date,catalog){
    if(!valid()||reading||writing||document.hidden||!document.getElementById('sheetStockTable').getClientRects().length)return;
    const v=version;reading=true;
    try{
-     const {data,error}=await supabaseClient.from('stock_quote_sessions').select('category,items').eq('user_id',uid).eq('count_date',date);
+     await requireQuoteSession(uid);
      if(!valid()||version!==v||writing)return;
-     if(error)throw error;
+     const {data,error,status}=await supabaseClient.from('stock_quote_sessions').select('category,items').eq('user_id',uid).eq('count_date',date);
+     if(!valid()||version!==v||writing)return;
+     if(error)throw Object.assign(error,{status});
      for(const category of Object.keys(catalog)){
        const items=data.find(row=>row.category===sheetStockCategory(category))?.items;
        if(!items)continue;
@@ -12740,7 +12776,7 @@ function startLiveQuote(date,catalog){
      }
      document.getElementById('sheetStockTable').refreshFields?.();
      if(!pending.size)sheetStockStatus('Contagem sincronizada.','positive');
-   }catch(e){if(valid())sheetStockStatus('Não foi possível atualizar a contagem. Tentando novamente.','warning')}
+   }catch(e){notifyFailure(e,true)}
    finally{reading=false}
  };
  liveQuote=state;
@@ -12815,6 +12851,8 @@ function quoteLocalRecovery(box, date, session) {
         if (!confirm('Recuperar '+changes.length+' quantidade(s) de '+category+' em '+label+' nas duas contas? Somente campos vazios serão preenchidos.')) return;
         button.disabled=true;
         try {
+          await requireQuoteSession(currentUserId);
+          if(!current())return;
           const {error}=await supabaseClient.rpc('operatto_quote_fields',{p_day:date,p_employee:currentUser||'',p_changes:changes});
           if(error)throw error;
           if(!current())return;
@@ -12824,24 +12862,35 @@ function quoteLocalRecovery(box, date, session) {
           note.textContent=category+' — '+verified+' de '+changes.length+' valores confirmados. '+(verified===changes.length?'':'Confira os demais na contagem antes de tentar novamente.');
           if(verified===changes.length)group.remove();else button.disabled=false;
         } catch(e) {
-          if(current()){button.disabled=false;note.textContent='Não foi possível confirmar a recuperação. A cópia local foi preservada.';}
+          if(current()){button.disabled=false;if(quoteAuthError(e))quoteLoginNotice();note.textContent='Não foi possível confirmar a recuperação. A cópia local foi preservada.';}
         }
       };
       group.append(button);content.append(group);
     }
   }
   panel.ontoggle=()=>{if(panel.open)inspect()};
+  try {
+    const local=JSON.parse(localStorage.getItem(key)||'null');
+    if(Object.entries(local?.values||{}).some(([category,group])=>
+      Object.entries(group||{}).some(([index,item])=>item?.product===SHEET_STOCK[category]?.[index] &&
+        !blank(item?.stock)&&blank(sheetStockValues[category]?.[index]?.stock)))){
+      heading.textContent='Há quantidades neste aparelho para conferir';
+      panel.open=true;
+    }
+  }catch{}
 }
 async function sheetStockOpen() {
   liveQuote=null;
-  const shared=['rafaelromulo322@gmail.com','antoniomarinho3112@gmail.com'].includes(String(currentEmail).trim().toLowerCase()) && !(isPlatformOwner && platformOwnerData && !isGerencialPersonalMode);
+  // A cotação dos dois responsáveis é editável mesmo quando o painel global já está carregado.
+  const shared=canAccessGerencial();
+  const sessionOwner=currentUserId;
   const request = ++sheetStockLoadRequest;
   const catalog = sheetStockCatalog();
   const date = document.getElementById("sheetStockDate");
   date.max = localStamp(); if (!date.value || date.value > date.max) date.value = date.max;
   const selectedDate = date.value;
   sheetStockLoadedDate = selectedDate;
-  const isCurrent = () => request === sheetStockLoadRequest && catalog === sheetStockCatalog();
+  const isCurrent = () => request === sheetStockLoadRequest && catalog === sheetStockCatalog() && sessionOwner === currentUserId && date.value===selectedDate;
   const saveBtn = document.getElementById("sheetStockSave");
   const orderOnly = catalog === HORTIFRUTI_STOCK;
   saveBtn.textContent = orderOnly ? "Salvar pedido" : "Salvar contagem";
@@ -12852,7 +12901,9 @@ async function sheetStockOpen() {
   sheetStockStatus(orderOnly ? "Carregando pedidos..." : "Carregando contagens...", "hint");
   try {
     const categories = Object.keys(catalog);
-    const results = isPlatformOwner && platformOwnerData && !isGerencialPersonalMode
+    await requireQuoteSession(sessionOwner);
+    if(!isCurrent())return;
+    const results = !shared && isPlatformOwner && platformOwnerData && !isGerencialPersonalMode
       ? categories.map(category => {
           const candidates = platformOwnerData.stock_quote_sessions.filter(row => row.count_date === date.value && row.category === sheetStockCategory(category))
             .sort((a, b) => String(b.updated_at || b.created_at || "").localeCompare(String(a.updated_at || a.created_at || "")));
@@ -12893,6 +12944,7 @@ async function sheetStockOpen() {
     if (!isCurrent()) return;
     let localDraft = null;
     try { localDraft = JSON.parse(localStorage.getItem(sheetStockDraftKey(date.value)) || "null"); } catch (_) {}
+    if (quoteAuthError(error)){quoteLoginNotice();return;}
     if (shared || !localDraft || !localDraft.values) { sheetStockStatus("Falha ao carregar da nuvem: " + friendlyError(error), "negative"); return; }
     sheetStockValues = localDraft.values; sheetStockDirty = true;
     if (orderOnly && typeof localDraft.observation === "string") sheetStockObservation = localDraft.observation;
@@ -12918,7 +12970,8 @@ async function sheetStockSave() {
   const date = document.getElementById("sheetStockDate").value;
   const btn = document.getElementById("sheetStockSave");
   if (btn.disabled || date !== sheetStockLoadedDate) return;
-  if(liveQuote){await liveQuote.flush();return;}
+  if(liveQuote){await liveQuote.flush(); if(!liveQuote?.pending.size)await liveQuote?.refresh();return;}
+  if(canAccessGerencial()){sheetStockStatus("Aguarde a abertura da contagem para salvar.", "warning");return;}
   const controls = ["sheetStockDate", "stockBackBtn"].map(id => document.getElementById(id));
   const box = document.getElementById("sheetStockTable");
   controls.forEach(control => { control.disabled = true; });
@@ -12940,12 +12993,13 @@ async function sheetStockSave() {
       }
       return { user_id: currentUserId, count_date: date, category: sheetStockCategory(category), employee: currentUser || "", items, updated_at: new Date().toISOString() };
     });
-    const { error } = await supabaseClient.from("stock_quote_sessions").upsert(payloads, { onConflict: "user_id,count_date,category" });
-    if (error) throw error;
+    await requireQuoteSession(payloads[0].user_id);
+    const { error,status } = await supabaseClient.from("stock_quote_sessions").upsert(payloads, { onConflict: "user_id,count_date,category" });
+    if (error) throw Object.assign(error,{status});
     sheetStockDirty = false;
     try { localStorage.removeItem(sheetStockDraftKey(date)); } catch (_) {}
     sheetStockStatus(catalog === HORTIFRUTI_STOCK ? "Pedido salvo na nuvem." : "Contagem salva na nuvem.", "positive");
-  } catch (error) { sheetStockSaveDraft(date); sheetStockStatus("A nuvem não confirmou o salvamento. O rascunho foi mantido neste aparelho. " + friendlyError(error), "negative"); }
+  } catch (error) { sheetStockSaveDraft(date); if(quoteAuthError(error))quoteLoginNotice();else sheetStockStatus("A nuvem não confirmou o salvamento. O rascunho foi mantido neste aparelho. " + friendlyError(error), "negative"); }
   controls.forEach(control => { control.disabled = false; });
   box.inert = false;
   btn.disabled = false;
