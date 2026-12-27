@@ -2393,6 +2393,11 @@ body.readonly-owner #readonlyOwnerView{
 #readonlyOwnerView .iv-sync-line{color:var(--iv-muted);font-size:11px;margin:0 0 10px}#readonlyOwnerView .iv-sync-line.iv-sync-error{color:#e9a08e}
 </style>
 <style>
+#wineRecoveryPanel { margin:0 0 16px; padding:16px; background:var(--card); border:1px solid var(--accent-line); border-radius:14px; line-height:1.5; }
+#wineRecoveryPanel p { margin:8px 0; font-size:14px; }
+#wineRecoveryPanel summary { cursor:pointer; padding:6px 0; font-weight:600; }
+#wineRecoveryPanel details { font-size:14px; }
+#wineRecoveryPanel button[hidden] {display:none}
 #sheetStockView .quote-local-copy { margin:5px 0; color:var(--muted); font-size:13px; line-height:1.55 }
 #sheetStockView .quote-local-copy summary { padding:7px 2px; cursor:pointer; font-weight:600 }
 #sheetStockView .quote-local-copy details { padding:4px 10px; color:var(--text); border-top:1px solid var(--q-border) }
@@ -4665,13 +4670,117 @@ body.readonly-owner #readonlyOwnerView{
     document.getElementById("loginTitle").textContent = signupMode ? "Criar conta" : "Entrar";
     document.getElementById("loginSubtitle").textContent = signupMode
       ? "Crie sua conta com e-mail e senha. Seus dados ficam salvos na nuvem."
-      : "Entre com seu usuário ou e-mail e a senha fornecida pelo administrador.";
+      : wineRecoveryDay() ? "Entre na conta usada na contagem para procurar Vinhos de "+wineRecoveryDay().split("-").reverse().join("/")+" neste navegador." : "Entre com seu usuário ou e-mail e a senha fornecida pelo administrador.";
     loginBtn.textContent = signupMode ? "Criar conta e entrar" : "Entrar";
     toggleModeBtn.textContent = "";
     loginPass.autocomplete = signupMode ? "new-password" : "current-password";
   }
 
+  function wineRecoveryDay(){
+  const params = new URLSearchParams(location.search);
+  const day = params.get('dia');
+  if(params.get('recuperar')!=='vinhos'||!/^20\d\d-\d\d-\d\d$/.test(day||''))return '';
+  const d = new Date(day+'T12:00:00Z');
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10)===day ? day : '';
+}
+function readWineCopies(day,uid) {
+  const key='operatto_quote_draft_v1_'+uid+'_'+day;
+  const found=new Map(), blocked=new Set();
+  let failed=false;
+  function read(k){
+    try { return JSON.parse(localStorage.getItem(k)||'null'); }
+    catch { failed=true; return null; }
+  }
+  const draft=read(key), queue=read(key+'_fields');
+  function add(product,index,value,queued){
+    if(!Number.isInteger(index)||typeof product!=='string'||SHEET_STOCK.Vinhos[index]!==product)return;
+    if(value==null||String(value).trim()===''){
+      if(queued)blocked.add(index);
+      return;
+    }
+    if(!['string','number'].includes(typeof value)){ blocked.add(index);return; }
+    try {
+      const qty=sheetStockParseCount(value,product,'estoque');
+      if(found.has(index)&&found.get(index).value!==qty)blocked.add(index);
+      else found.set(index,{category:'Vinhos',product,index,field:'stock',value:qty,only_if_empty:true});
+    }catch{blocked.add(index)}
+  }
+  for(const item of Object.values(draft?.values?.Vinhos||{}))add(item?.product,item?.source_index,item?.stock,false);
+  if(Array.isArray(queue))for(const edit of queue)if(edit?.category==='Vinhos'&&edit.field==='stock')add(edit.product,edit.index,edit.value,true);
+  const rows=[...found.values()].filter(row=>!blocked.has(row.index)).sort((a,b)=>a.index-b.index);
+  return {rows,failed,conflict:blocked.size>0};
+}
+async function showWineRecovery(){
+  const day=wineRecoveryDay(), uid=currentUserId;
+  if(!day||!uid||!canAccessGerencial())return;
+  const panel=document.createElement('section');
+  panel.id='wineRecoveryPanel';panel.className='section';
+  document.getElementById(panel.id)?.remove();
+  document.getElementById('homeView').prepend(panel);
+  const current=()=>currentUserId===uid && panel.isConnected && canAccessGerencial();
+  const add=(tag,content)=>{const el=document.createElement(tag);el.textContent=content;panel.append(el);return el};
+  add('h2','Vinhos · '+day.split('-').reverse().join('/'));
+  const status=add('p','Procurando quantidades neste navegador…');
+  status.setAttribute('role','status');
+  const {rows,failed,conflict}=readWineCopies(day,uid);
+  if(failed)add('p','Não consegui ler todos os dados locais. Mantenha esta aba aberta.');
+  if(conflict)add('p','Separei os registros inválidos, divergentes ou com exclusão pendente. Eles não serão enviados.');
+  if(!rows.length){
+    status.textContent=failed||conflict?'Nenhuma quantidade segura para recuperar.':'Nenhum rascunho de Vinhos com quantidades para esta conta e data neste navegador.';
+    return;
+  }
+  status.textContent=rows.length+' de '+SHEET_STOCK.Vinhos.length+' quantidades encontradas neste navegador.';
+  const list=add('details',''),title=document.createElement('summary');
+  title.textContent='Ver quantidades encontradas'; list.append(title);
+  for(const row of rows){
+    const line=document.createElement('div');
+    line.textContent=row.product+' — '+String(row.value).replace('.',',');
+    list.append(line);
+  }
+  const note=add('p','Conferindo o que já está salvo…');
+  const button=add('button','Recuperar Vinhos');button.type='button';button.hidden=true;
+  async function remote(){
+    const {data,error}=await supabaseClient.from('stock_quote_sessions').select('items').eq('user_id',uid).eq('count_date',day).eq('category','Vinhos').maybeSingle();
+    if(error)throw error;
+    return data?.items||[];
+  }
+  function stock(items,x){return items.find(i=>i.product===x.product&&i.source_index===x.index)?.stock ?? items.find(i=>i.product===x.product)?.stock}
+  async function check(save){
+    if(!current())return;
+    button.disabled=true;
+    try{
+      const items=await remote();
+      if(!current())return;
+      const missing=rows.filter(x=>String(stock(items,x)??'').trim()==='');
+      if(!missing.length){note.textContent='Todos esses vinhos já têm quantidade salva na nuvem. Nenhum valor foi alterado.';button.hidden=true;return;}
+      if(!save){
+        note.textContent='Somente os '+missing.length+' campos vazios serão preenchidos e sincronizados com a outra conta.';
+        button.hidden=false; button.onclick=()=>check(true);return;
+      }
+      const latest=readWineCopies(day,uid);
+      if(missing.some(x=>!latest.rows.some(y=>y.index===x.index&&y.value===x.value))){
+        note.textContent='A cópia local mudou. Confira a lista atualizada antes de recuperar.';
+        button.textContent='Conferir de novo';button.onclick=showWineRecovery;return;
+      }
+      note.textContent='Recuperando quantidades…';
+      const {error}=await supabaseClient.rpc('operatto_quote_fields',{p_day:day,p_employee:currentUser||'',p_changes:missing});
+      if(error)throw error;
+      const saved=await remote();
+      if(!current())return;
+      const n=missing.filter(x=>String(stock(saved,x)??'').trim()!==''&&Number(stock(saved,x))===x.value).length;
+      note.textContent=n+' de '+missing.length+' quantidades confirmadas no Supabase. A cópia local foi preservada.';
+      button.hidden=n===missing.length;
+    }catch{
+      if(!current())return;
+      note.textContent='A conexão não confirmou os valores. A cópia local foi preservada.';
+      button.hidden=false;button.textContent='Conferir de novo';button.onclick=showWineRecovery;
+    }finally{button.disabled=false}
+  }
+  await check(false);
+}
+
   function showLogin(infoMessage) {
+    document.getElementById('wineRecoveryPanel')?.remove();
     document.body.classList.remove("readonly-owner"); document.getElementById("readonlyOwnerView")?._stopSync?.(); document.getElementById("readonlyOwnerView")?.remove(); document.querySelectorAll(".iv-side").forEach(n=>n.remove());
     clearInterval(opAlertsTimer); document.getElementById("opAlertsBtn").hidden=true; if(document.getElementById("opAlertsDialog").open) document.getElementById("opAlertsDialog").close();
     currentUser = null;
@@ -5062,6 +5171,10 @@ body.readonly-owner #readonlyOwnerView{
     showScreen("home");
     clearInterval(opAlertsTimer); refreshOpAlerts(); opAlertsTimer=setInterval(refreshOpAlerts,60000);
 
+    if(wineRecoveryDay()){
+      if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>showWineRecovery(),{once:true});
+      else showWineRecovery();
+    }
     await syncFromCloud();
   }
 
