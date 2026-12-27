@@ -2392,7 +2392,28 @@ body.readonly-owner #readonlyOwnerView{
 
 #readonlyOwnerView .iv-sync-line{color:var(--iv-muted);font-size:11px;margin:0 0 10px}#readonlyOwnerView .iv-sync-line.iv-sync-error{color:#e9a08e}
 </style>
-</head>
+<style>
+#sheetStockView .q-product>div{min-width:0;flex:1}
+#sheetStockView button.q-count-toggle {
+  position:relative; display:inline-grid; place-items:center; flex:none;
+  width:34px; min-width:34px; height:34px; min-height:34px; padding:0; margin:0 -6px;
+  background:transparent; border:0; border-radius:50%; box-shadow:none;
+  cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+#sheetStockView .q-count-toggle::before {
+  content:""; grid-area:1/1; width:18px; height:18px; border-radius:50%;
+  background:#de434b; box-shadow:inset 0 0 0 1px #ff858666;
+}
+#sheetStockView .q-count-toggle[aria-pressed="true"]::before {
+  background:#20b678; box-shadow:inset 0 0 0 1px #50e6a766;
+}
+#sheetStockView .q-count-toggle[aria-pressed="true"]::after {
+  content:""; grid-area:1/1; width:9px; height:5px; box-sizing:border-box;
+  border:solid #fff; border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg);
+}
+#sheetStockView button.q-count-toggle:focus-visible { outline:2px solid var(--accent-text,currentColor); outline-offset:-4px; }
+#sheetStockView button.q-count-toggle:active::before { transform:scale(.9); }
+</style></head>
 
 <body>
 
@@ -12567,7 +12588,7 @@ function startLiveQuote(date,catalog){
    const batch=[...pending];
    writing=(async()=>{
     try{
-     const changes=batch.map(([,x])=>({...x,category:sheetStockCategory(x.category),value:x.field==='hortifruti_observation'?x.value:sheetStockParseCount(x.value,x.product,x.field)}));
+     const changes=batch.map(([,x])=>({...x,category:sheetStockCategory(x.category),value:['counted','hortifruti_observation'].includes(x.field)?x.value:sheetStockParseCount(x.value,x.product,x.field)}));
      const {error}=await supabaseClient.rpc('operatto_quote_fields',{p_day:date,p_employee:currentUser||'',p_changes:changes});
      if(error)throw error;
      if(!valid())return;
@@ -12594,7 +12615,7 @@ function startLiveQuote(date,catalog){
          const i=item.source_index;
          if(!Number.isInteger(i)||catalog[category][i]!==item.product)continue;
          const dest=group[i]??={product:item.product,source_index:i};
-         for(const field of ['stock','order',...(SHEET_SUPPLIERS[category]||[]).map((_,j)=>'supplier_'+j)]){
+         for(const field of ['counted','stock','order',...(SHEET_SUPPLIERS[category]||[]).map((_,j)=>'supplier_'+j)]){
            if(!pending.has(JSON.stringify([category,i,field])))dest[field]=item[field]??null;
          }
          if(i===0&&catalog===HORTIFRUTI_STOCK&&!pending.has(JSON.stringify([category,0,'hortifruti_observation'])))sheetStockObservation=item.hortifruti_observation||'';
@@ -12613,7 +12634,7 @@ function startLiveQuote(date,catalog){
    state.change(x.category,x.index,x.field,x.value);
  }}catch{}
 }
-setInterval(()=>{if(liveQuote?.valid()){if(liveQuote.pending.size&&navigator.onLine&&!document.querySelector('#sheetStockTable :focus'))liveQuote.flush();liveQuote.refresh()}},3000);
+setInterval(()=>{if(liveQuote?.valid()){if(liveQuote.pending.size&&navigator.onLine&&!document.querySelector('#sheetStockTable input:focus,#sheetStockTable textarea:focus'))liveQuote.flush();liveQuote.refresh()}},3000);
 window.addEventListener('online',()=>liveQuote?.flush());
 document.addEventListener('visibilitychange',()=>document.hidden?liveQuote?.flush():liveQuote?.refresh());
 async function sheetStockOpen() {
@@ -13323,9 +13344,42 @@ function quoteCardsRender(box){
    note.append(label,hint,field);box.append(note);
  }
  box.append(nav);
- function update(){const n=all.filter(r=>{const v=sheetStockValues[r.category]?.[String(r.index)]?.[hortifruti?'order':'stock'];try{return sheetStockParseCount(v,r.product,hortifruti?'pedido':'estoque')!==null}catch{return false}}).length;const pct=all.length?Math.round(n/all.length*100):0;percent.textContent=pct+'%';ring.style.setProperty('--pct',pct+'%');progress.textContent=n+' de '+all.length+' produtos';doneNum.textContent=n;}
+ function counted(r){
+ const item=sheetStockValues[r.category]?.[r.index];
+ if(typeof item?.counted==='boolean')return item.counted;
+ try{return sheetStockParseCount(item?.[hortifruti?'order':'stock'],r.product,'quantidade')!==null}catch{return false}
+}
+function update(){
+ for(const button of list.querySelectorAll('.q-count-toggle'))button.paint();
+ const n=all.filter(counted).length;const pct=all.length?Math.round(n/all.length*100):0;percent.textContent=pct+'%';ring.style.setProperty('--pct',pct+'%');progress.textContent=n+' de '+all.length+' produtos';doneNum.textContent=n;}
  function select(i,scroll=false){pos=Math.max(0,Math.min(i,visible.length-1));const cards=[...list.children];cards.forEach((c,j)=>c.classList.toggle('active',j===pos));counter.textContent=visible.length?(pos+1)+' de '+visible.length:'0 de 0';prev.disabled=busy||pos===0;next.disabled=busy||pos>=visible.length-1;save.disabled=busy||!visible.length;save.textContent=pos===visible.length-1?(hortifruti?'Salvar pedido':'Salvar contagem'):'Salvar e avançar';if(scroll&&cards[pos]){cards[pos].classList.remove('q-flash');void cards[pos].offsetWidth;cards[pos].classList.add('q-flash');cards[pos].scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});cards[pos].querySelector('input')?.focus({preventScroll:true});}}
- function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product, hortifruti);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[...(hortifruti?[]:[['stock','Estoque']]),['order',hortifruti?'Pedido':'Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.readQuote=()=>sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;if(liveQuote){liveQuote.change(r.category,r.index,key,item[key]);sheetStockStatus('Sincronizando…','hint');update();return}sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});card.append(product,fields);list.append(card)});select(0);update()}
+ function render(){visible=all.filter(r=>(!category||r.category===category)&&r.product.toLocaleLowerCase('pt-BR').includes(query));list.replaceChildren();visible.forEach((r,i)=>{const card=make('article','q-card'), product=make('div','q-product'), desc=make('div');const icon=make('span');icon.innerHTML=quoteProductIcon(r.product, hortifruti);desc.append(make('strong','',r.product),make('small','',r.category));product.append(icon,desc);const fields=make('div','q-fields'), defs=[...(hortifruti?[]:[['stock','Estoque']]),['order',hortifruti?'Pedido':'Pedir'],...(SHEET_SUPPLIERS[r.category]||[]).map((v,j)=>['supplier_'+j,v])];fields.style.setProperty('--cols',defs.length);defs.forEach(([key,label])=>{const l=make('label','',label), input=make('input');input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='0';input.readQuote=()=>sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.value=sheetStockValues[r.category]?.[String(r.index)]?.[key]??'';input.setAttribute('aria-label',label+' de '+r.product);input.addEventListener('focus',()=>select(i));input.addEventListener('input',()=>{const group=sheetStockValues[r.category]??(sheetStockValues[r.category]={});const item=group[String(r.index)]??(group[String(r.index)]={product:r.product,source_index:r.index,stock:null,order:null});item[key]=input.value.trim()||null;if(liveQuote){liveQuote.change(r.category,r.index,key,item[key]);sheetStockStatus('Sincronizando…','hint');update();return}sheetStockDirty=true;sheetStockSaveDraft(document.getElementById('sheetStockDate').value);sheetStockStatus('Há alterações sem salvar.','warning');update()});l.append(input);fields.append(l)});const toggle=make('button','q-count-toggle');
+ toggle.type='button';
+ toggle.paint=()=>{
+   const on=counted(r);
+   if(toggle.getAttribute('aria-pressed')===String(on))return;
+   toggle.setAttribute('aria-pressed',String(on));
+   toggle.title=on?'Contado. Toque para voltar a pendente.':'Pendente. Toque para marcar como contado.';
+   toggle.setAttribute('aria-label','Contado — '+r.product);
+ };
+ toggle.onclick=()=>{
+   select(i);
+   const nextState=!counted(r);
+   const group=sheetStockValues[r.category]??={};
+   const item=group[r.index]??={product:r.product,source_index:r.index,stock:null,order:null};
+   item.counted=nextState;
+   update();
+   if(liveQuote){
+     liveQuote.change(r.category,r.index,'counted',nextState);
+     sheetStockStatus('Sincronizando…','hint');
+     liveQuote.flush();
+   }else{
+     sheetStockDirty=true;
+     sheetStockSaveDraft(document.getElementById('sheetStockDate').value);
+     sheetStockStatus('Há alterações sem salvar.','warning');
+   }
+ };
+ product.insertBefore(toggle,desc);card.append(product,fields);list.append(card)});select(0);update()}
  (hortifruti ? [] : ['',...Object.keys(catalog)]).forEach(c=>{const b=make('button',c?'':'active',c||'Todos');b.type='button';b.onclick=()=>{category=c;[...filters.children].forEach(x=>x.classList.toggle('active',x===b));render()};filters.append(b)});search.oninput=()=>{query=search.value.trim().toLocaleLowerCase('pt-BR');render()};prev.onclick=()=>select(pos-1,true);next.onclick=()=>select(pos+1,true);save.onclick=async()=>{if(busy)return;const r=visible[pos];if(!r)return;try{if(sheetStockParseCount(sheetStockValues[r.category]?.[String(r.index)]?.[hortifruti?'order':'stock'],r.product,hortifruti?'pedido':'estoque')===null){sheetStockStatus(hortifruti ? 'Informe a quantidade do pedido, inclusive zero, antes de avançar.' : 'Informe o estoque, inclusive zero, antes de avançar.', 'warning');list.children[pos]?.querySelector('input')?.focus();return}}catch(e){sheetStockStatus(e.message,'negative');return}busy=true;select(pos);try{await sheetStockSave();if(!sheetStockDirty&&pos<visible.length-1)select(pos+1,true)}finally{busy=false;select(pos);update()}};render();
 }
 </script>
