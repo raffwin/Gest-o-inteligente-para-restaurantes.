@@ -2393,6 +2393,10 @@ body.readonly-owner #readonlyOwnerView{
 #readonlyOwnerView .iv-sync-line{color:var(--iv-muted);font-size:11px;margin:0 0 10px}#readonlyOwnerView .iv-sync-line.iv-sync-error{color:#e9a08e}
 </style>
 <style>
+#sheetStockView .quote-local-copy { margin:5px 0; color:var(--muted); font-size:13px; line-height:1.55 }
+#sheetStockView .quote-local-copy summary { padding:7px 2px; cursor:pointer; font-weight:600 }
+#sheetStockView .quote-local-copy details { padding:4px 10px; color:var(--text); border-top:1px solid var(--q-border) }
+#sheetStockView .quote-local-copy button { margin:10px 0 }
 #sheetStockView .q-product>div{min-width:0;flex:1}
 #sheetStockView button.q-count-toggle {
   position:relative; display:inline-grid; place-items:center; flex:none;
@@ -12637,6 +12641,84 @@ function startLiveQuote(date,catalog){
 setInterval(()=>{if(liveQuote?.valid()){if(liveQuote.pending.size&&navigator.onLine&&!document.querySelector('#sheetStockTable input:focus,#sheetStockTable textarea:focus'))liveQuote.flush();liveQuote.refresh()}},3000);
 window.addEventListener('online',()=>liveQuote?.flush());
 document.addEventListener('visibilitychange',()=>document.hidden?liveQuote?.flush():liveQuote?.refresh());
+function quoteLocalRecovery(box, date, session) {
+  if (!session?.valid() || !SHEET_STOCK.Vinhos || activeStockTab !== 'Cotação') return;
+  const panel = document.createElement('details');
+  panel.className = 'quote-local-copy';
+  const heading = document.createElement('summary');
+  heading.textContent = 'Conferir cópia local';
+  const content = document.createElement('div');
+  panel.append(heading, content);
+  box.insertBefore(panel, box.querySelector('.q-filters'));
+  const key = sheetStockDraftKey(date);
+  const current = () => session.valid() && activeStockTab === 'Cotação' && box.contains(panel);
+  const blank = value => value == null || String(value).trim() === '';
+  function inspect() {
+    if (!current()) return;
+    content.replaceChildren();
+    let draft;
+    try { draft = JSON.parse(localStorage.getItem(key) || 'null'); }
+    catch { content.textContent = 'Não foi possível ler a cópia deste navegador.'; return; }
+    const stamp = new Date(draft?.updated_at);
+    const label = date.split('-').reverse().join('/');
+    const lines = [];
+    for (const [category, products] of Object.entries(SHEET_STOCK)) {
+      const rows = [];
+      products.forEach((product,index) => {
+        const local = draft?.values?.[category]?.[index];
+        if (!local || local.product !== product || local.source_index !== index || blank(local.stock)) return;
+        if (!blank(sheetStockValues[category]?.[index]?.stock)) return;
+        try {
+          const value = sheetStockParseCount(local.stock,product,'estoque');
+          if (value !== null) rows.push({category,index,product,field:'stock',value,only_if_empty:true});
+        } catch {}
+      });
+      if (rows.length) lines.push({category,rows});
+    }
+    const note = document.createElement('p');
+    note.textContent = !lines.length ? 'Nenhuma quantidade adicional para recuperar neste navegador em '+label+'.'
+      : 'Contagem de '+label+(Number.isFinite(stamp.getTime())?' • cópia de '+stamp.toLocaleString('pt-BR'):'')+'. Confira os valores. Só serão preenchidos campos de estoque em branco.';
+    content.append(note);
+    if (lines.length && !lines.some(g=>g.category==='Vinhos')) note.textContent+=' Nenhum vinho adicional nesta cópia.';
+    lines.sort((a,b)=>Number(b.category==='Vinhos')-Number(a.category==='Vinhos'));
+    for (const {category, rows} of lines) {
+      const group = document.createElement('details'), summary = document.createElement('summary');
+      summary.textContent = category+' ('+rows.length+')';
+      group.append(summary);
+      for (const row of rows) {
+        const line=document.createElement('div');
+        line.textContent=row.product+' — '+row.value.toLocaleString('pt-BR',{maximumFractionDigits:12});
+        group.append(line);
+      }
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent='Recuperar '+category;
+      button.onclick=async()=>{
+        if (!current() || session.pending.size || sheetStockDirty) {
+          note.textContent='Aguarde a sincronização antes de recuperar os valores.'; return;
+        }
+        const changes=rows.filter(x=>blank(sheetStockValues[category]?.[x.index]?.stock));
+        if(!changes.length){inspect();return}
+        if (!confirm('Recuperar '+changes.length+' quantidade(s) de '+category+' em '+label+' nas duas contas? Somente campos vazios serão preenchidos.')) return;
+        button.disabled=true;
+        try {
+          const {error}=await supabaseClient.rpc('operatto_quote_fields',{p_day:date,p_employee:currentUser||'',p_changes:changes});
+          if(error)throw error;
+          if(!current())return;
+          await session.refresh();
+          if(!current())return;
+          const verified=changes.filter(x=>!blank(sheetStockValues[category]?.[x.index]?.stock)&&Number(sheetStockValues[category][x.index].stock)===x.value).length;
+          note.textContent=category+' — '+verified+' de '+changes.length+' valores confirmados. '+(verified===changes.length?'':'Confira os demais na contagem antes de tentar novamente.');
+          if(verified===changes.length)group.remove();else button.disabled=false;
+        } catch(e) {
+          if(current()){button.disabled=false;note.textContent='Não foi possível confirmar a recuperação. A cópia local foi preservada.';}
+        }
+      };
+      group.append(button);content.append(group);
+    }
+  }
+  panel.ontoggle=()=>{if(panel.open)inspect()};
+}
 async function sheetStockOpen() {
   liveQuote=null;
   const shared=['rafaelromulo322@gmail.com','antoniomarinho3112@gmail.com'].includes(String(currentEmail).trim().toLowerCase()) && !(isPlatformOwner && platformOwnerData && !isGerencialPersonalMode);
@@ -12705,6 +12787,7 @@ async function sheetStockOpen() {
   }
   saveBtn.disabled = false;
   quoteCardsRender(box);
+  if(shared && !orderOnly) quoteLocalRecovery(box, selectedDate, liveQuote);
   sheetStockStatus(localDraftRestored ? "Rascunho recuperado neste aparelho. Salve para sincronizar com a nuvem." : "", localDraftRestored ? "warning" : "");
 }
 function sheetStockParseCount(value, product, field) {
