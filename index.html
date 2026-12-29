@@ -2403,25 +2403,25 @@ body.readonly-owner #readonlyOwnerView{
 #sheetStockView .quote-local-copy details { padding:4px 10px; color:var(--text); border-top:1px solid var(--q-border) }
 #sheetStockView .quote-local-copy button { margin:10px 0 }
 #sheetStockView .q-product>div{min-width:0;flex:1}
-#sheetStockView button.q-count-toggle {
+#sheetStockView button.q-count-toggle, #sauceRoot button.q-count-toggle {
   position:relative; display:inline-grid; place-items:center; flex:none;
   width:34px; min-width:34px; height:34px; min-height:34px; padding:0; margin:0 -6px;
   background:transparent; border:0; border-radius:50%; box-shadow:none;
   cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
 }
-#sheetStockView .q-count-toggle::before {
+#sheetStockView .q-count-toggle::before, #sauceRoot .q-count-toggle::before {
   content:""; grid-area:1/1; width:18px; height:18px; border-radius:50%;
   background:#de434b; box-shadow:inset 0 0 0 1px #ff858666;
 }
-#sheetStockView .q-count-toggle[aria-pressed="true"]::before {
+#sheetStockView .q-count-toggle[aria-pressed="true"]::before, #sauceRoot .q-count-toggle[aria-pressed="true"]::before {
   background:#20b678; box-shadow:inset 0 0 0 1px #50e6a766;
 }
-#sheetStockView .q-count-toggle[aria-pressed="true"]::after {
+#sheetStockView .q-count-toggle[aria-pressed="true"]::after, #sauceRoot .q-count-toggle[aria-pressed="true"]::after {
   content:""; grid-area:1/1; width:9px; height:5px; box-sizing:border-box;
   border:solid #fff; border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg);
 }
-#sheetStockView button.q-count-toggle:focus-visible { outline:2px solid var(--accent-text,currentColor); outline-offset:-4px; }
-#sheetStockView button.q-count-toggle:active::before { transform:scale(.9); }
+#sheetStockView button.q-count-toggle:focus-visible, #sauceRoot button.q-count-toggle:focus-visible { outline:2px solid var(--accent-text,currentColor); outline-offset:-4px; }
+#sheetStockView button.q-count-toggle:active::before, #sauceRoot button.q-count-toggle:active::before { transform:scale(.9); }
 </style></head>
 
 <body>
@@ -4973,11 +4973,11 @@ async function showWineRecovery(){
       countStatus.textContent=(countPartial?"Histórico parcial: limite de registros atingido. ":"")+(day.length?"Registros salvos em "+fullDate(selected)+".":"Nenhuma contagem salva nesta data.");
       countKinds.filter(([kind])=>kind===selectedKind).forEach(([kind,title,field])=>{
         const rows=day.filter(x=>x.kind===kind).map(x=>x.row);
-        const total=rows.reduce((a,r)=>a+itemsOf(r).length,0),filled=rows.reduce((a,r)=>a+itemsOf(r).filter(i=>present(i[field])).length,0);
+        const total=rows.reduce((a,r)=>a+itemsOf(r).length,0),filled=rows.reduce((a,r)=>a+itemsOf(r).filter(i=>kind==="sauce"?sauceRecordIsCounted(i):present(i[field])).length,0);
         const card=el("article",undefined,countCards,"iv-count-card");
         const countTop=el("div",undefined,card,"iv-count-top");const progress=el("div",undefined,countTop);
         el("strong",rows.length?filled+" / "+total:"—",progress,"iv-count-number");
-        el("p",rows.length?"Itens preenchidos nos registros salvos":"Sem registro salvo",progress,"iv-muted");
+        el("p",rows.length?(kind==="sauce"?"Itens contados nos registros salvos":"Itens preenchidos nos registros salvos"):"Sem registro salvo",progress,"iv-muted");
         if(rows.length){const b=pdfButton(countTop,()=>exportCount(kind,rows),countStatus);b.querySelector(".iv-lbl").textContent="Baixar PDF do dia";b.setAttribute("aria-label","Baixar PDF do dia");}
         const track=el("div",undefined,card,"iv-count-track");const bar=el("div",undefined,track);bar.style.width=(total?Math.round(100*filled/total):0)+"%";
         if(!rows.length)return;
@@ -9911,7 +9911,7 @@ async function showWineRecovery(){
         const day = sauceDays.get(session.count_date) || { date: session.count_date, sales: 0, order: 0, counted: 0 };
         (Array.isArray(session.items) ? session.items : []).forEach(item => {
           const count = quoteChartNumber(item && item.count_quantity), sales = quoteChartNumber(item && item.sales_quantity), order = quoteChartNumber(item && item.order_quantity);
-          if (count !== null) day.counted++;
+          if (sauceRecordIsCounted(item)) day.counted++;
           day.sales += sales || 0; day.order += order || 0;
           const productName = String(item && item.product_name || "").trim();
           if (productName && sales !== null) {
@@ -12339,7 +12339,8 @@ function sauceDefaultValues(items) {
     result[item.source_row] = {
       count: item.count_quantity == null ? "" : String(item.count_quantity),
       order: item.order_quantity == null ? "" : String(item.order_quantity),
-      sales: item.sales_quantity == null ? "" : String(item.sales_quantity)
+      sales: item.sales_quantity == null ? "" : String(item.sales_quantity),
+      counted: typeof item.counted === "boolean" ? item.counted : undefined
     };
   });
   return result;
@@ -12349,9 +12350,17 @@ function sauceProductIcon(product) {
   const path = quoteIconPaths[types[product.row - 4]] || quoteIconPaths.sachet;
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
 }
-function sauceIsCounted(product) {
-  const value = sauceParseQuantity(sauceValues[product.row]?.count);
+function sauceCountState(explicit, quantity) {
+  if (typeof explicit === "boolean") return explicit;
+  const value = sauceParseQuantity(quantity);
   return value !== null && Number.isFinite(value) && value >= 0;
+}
+function sauceIsCounted(product) {
+  const values = sauceValues[product.row];
+  return sauceCountState(values?.counted, values?.count);
+}
+function sauceRecordIsCounted(item) {
+  return !!item && sauceCountState(item.counted, item.count_quantity);
 }
 function sauceUpdateProgress() {
   const total = SAUCE_CATALOG.length;
@@ -12391,9 +12400,27 @@ function sauceRenderItems() {
     card.dataset.product = product.name;
     const name = make("div", "q-product");
     const icon = make("span"); icon.innerHTML = sauceProductIcon(product);
-    const check = make("span", "sauce-check", "Contado");
-    check.hidden = !sauceIsCounted(product);
-    name.append(icon, make("strong", "", product.name), check);
+    const toggle = make("button", "q-count-toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-label", "Contado — " + product.name);
+    const paintToggle = () => {
+      const on = sauceIsCounted(product);
+      toggle.setAttribute("aria-pressed", String(on));
+      toggle.title = on ? "Contado. Toque para voltar a pendente." : "Pendente. Toque para marcar como contado.";
+    };
+    toggle.addEventListener("click", () => {
+      if (sauceBusy) return;
+      const nextState = !sauceIsCounted(product);
+      const item = sauceValues[product.row] ??= { count: "", order: "", sales: "" };
+      item.counted = nextState;
+      sauceDirty = true;
+      sauceSaveDraft(sauceEl("sauceDate").value);
+      sauceSetStatus("Há alterações sem salvar.", "warning");
+      paintToggle();
+      sauceUpdateProgress();
+    });
+    paintToggle();
+    name.append(icon, toggle, make("strong", "", product.name));
     const fields = make("div", "q-fields");
     const field = (label, id) => {
       const wrap = make("div", "sauce-field");
@@ -12406,8 +12433,10 @@ function sauceRenderItems() {
       sauceDirty = true;
       sauceSaveDraft(sauceEl("sauceDate").value);
       sauceSetStatus("Há alterações sem salvar.", "warning");
-      check.hidden = !sauceIsCounted(product);
-      if (key === "count") sauceUpdateProgress();
+      if (key === "count") {
+        paintToggle();
+        sauceUpdateProgress();
+      }
     };
     const quantityInput = (key, label, id, placeholder) => {
       const input = make("input", key === "count" ? "" : "sauce-order");
@@ -12435,6 +12464,7 @@ function sauceCollectItems() {
   for (const product of SAUCE_CATALOG) {
     const values = sauceValues[product.row] || { count: "", order: "", sales: "" };
     const item = { source_row: product.row, category: "MOLHO", product_name: product.name };
+    if (typeof values.counted === "boolean") item.counted = values.counted;
     for (const [key, raw] of [["count_quantity", values.count], ["order_quantity", values.order], ["sales_quantity", values.sales]]) {
       if (raw == null || String(raw).trim() === "") { item[key] = null; continue; }
       const value = sauceParseQuantity(raw);
@@ -12446,8 +12476,8 @@ function sauceCollectItems() {
     }
     items.push(item);
   }
-  if (!items.some(item => item.count_quantity != null || item.order_quantity != null || item.sales_quantity != null)) {
-    alert("Preencha ao menos uma contagem, pedido ou venda antes de salvar.");
+  if (!items.some(item => typeof item.counted === "boolean" || item.count_quantity != null || item.order_quantity != null || item.sales_quantity != null)) {
+    alert("Marque um produto como contado ou preencha ao menos uma contagem, pedido ou venda antes de salvar.");
     return null;
   }
   return items;
@@ -12464,8 +12494,8 @@ function sauceRenderHistory() {
     const item = mk("div", "sauce-history-item");
     const info = mk("div", "stock-info");
     const title = mk("strong", "", sauceDateLabel(record.count_date) + " · " + (record.employee || "Funcionário"));
-    const filled = Array.isArray(record.items) ? record.items.filter(x => x && (x.count_quantity != null || x.order_quantity != null || x.sales_quantity != null)).length : 0;
-    const detail = mk("div", "hint", filled + " de " + SAUCE_CATALOG.length + " molhos preenchidos · salvo " + sauceDateTime(record.created_at));
+    const filled = Array.isArray(record.items) ? record.items.filter(sauceRecordIsCounted).length : 0;
+    const detail = mk("div", "hint", filled + " de " + SAUCE_CATALOG.length + " produtos contados · salvo " + sauceDateTime(record.created_at));
     info.append(title, detail);
     const actions = mk("div", "sauce-history-actions");
     const open = actionBtn("{edit} Abrir / editar", "btn-edit", () => sauceOpenRecord(record));
