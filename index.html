@@ -7818,45 +7818,103 @@ async function showWineRecovery(){
       if (!JsPDF) { alert("Biblioteca de PDF indisponível. Conecte-se à internet e tente novamente."); return; }
       const month = monthInput.value || monthDefault, [year, monthNumber] = month.split("-"), monthTitle = monthNames[Number(monthNumber) - 1] + " de " + year;
       const doc = new JsPDF({ unit: "pt", format: "a4", orientation: "landscape" });
-      if (typeof doc.autoTable !== "function") { alert("Biblioteca de tabelas do PDF indisponível. Recarregue o aplicativo."); return; }
-      const margin = 18, pageWidth = doc.internal.pageSize.getWidth();
-      doc.setFont("times", "bold"); doc.setFontSize(10);
-      doc.text("PLANILHA DE CONTROLE DE HIGIENIZAÇÃO SEMANAL E MENSAL.", pageWidth / 2, 18, { align: "center" });
-      const rows = [];
+      const pageWidth = doc.internal.pageSize.getWidth(), pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 12, tableWidth = pageWidth - margin * 2, tableTop = 25, tableBottom = pageHeight - 20;
+      // Lay out all 34 tasks explicitly on a single page; autoTable pageBreak:"avoid"
+      // could otherwise leave the title alone on page 1 and move the table to page 2.
+      const baseWidths = [17, 145, 42, ...Array(4).fill(32), ...Array(4).fill(40), ...Array(4).fill(37), ...Array(4).fill(43)];
+      const ratio = tableWidth / baseWidths.reduce((sum, width) => sum + width, 0);
+      const widths = baseWidths.map(width => width * ratio), x = [margin];
+      widths.forEach(width => x.push(x[x.length - 1] + width));
+      const rows = [], groups = [];
       ["Copa e Salão", "Cozinha"].forEach(area => {
-        const groupTasks = tasks.map((task, index) => ({ task, index })).filter(row => row.task.area === area);
-        groupTasks.forEach(({ task, index }, taskIndex) => {
+        const start = rows.length;
+        tasks.forEach((task, index) => {
+          if (task.area !== area) return;
           const slots = taskSlots[index];
           const dates = slots.map(slot => { const parts = (slot.day.value || "").split("-"); return parts.length === 3 ? parts[2] + "/" + parts[1] : ""; });
           const responsibles = slots.map(slot => slot.person.value);
-          const evaluations = slots.map(slot => slot.evaluation ? "(X) " + slot.evaluation : "( ) C\n( ) NC");
+          const evaluations = slots.map(slot => slot.evaluation ? "(X) " + slot.evaluation : "( ) C ( ) NC");
           const verifications = slots.map(slot => slot.verify.value.trim());
-          const row = [];
-          if (taskIndex === 0) row.push({ content: area.toUpperCase().split("").join("\n"), rowSpan: groupTasks.length, styles: { valign: "middle", halign: "center", fontStyle: "bold" } });
-          row.push(task.task, task.period, ...dates, ...responsibles, ...evaluations, ...verifications);
-          rows.push(row);
+          rows.push([task.task, task.period, ...dates, ...responsibles, ...evaluations, ...verifications]);
         });
+        if (rows.length > start) groups.push({ area, start, end: rows.length });
       });
-        const weekHeads = ["Data", "Responsável", "Avaliação", "Verificação"].map(label => ({ content: label, colSpan: 4, styles: { halign: "center" } }));
-        const subHeads = [];
-        for (let group = 0; group < 4; group++) subHeads.push("1º", "2º", "3º", "4º");
-        const widths = [18, 110, 40];
-        for (let i = 0; i < 4; i++) widths.push(35, 45, 35, 40);
-        const columnStyles = Object.fromEntries(widths.map((width, i) => [i, { cellWidth: width, halign: i < 2 ? "left" : "center" }]));
-      doc.autoTable({
-          startY: 24,
-          head: [
-            [{ content: "", rowSpan: 3, styles: { valign: "middle" } }, { content: "Unidade: " + (unitInput.value.trim() || "Sudoeste"), colSpan: 2, styles: { halign: "left" } }, { content: "Mês/Ano: " + monthTitle, colSpan: 16, styles: { halign: "right" } }],
-            [{ content: "Tarefa", rowSpan: 2, styles: { valign: "middle" } }, { content: "Período", rowSpan: 2, styles: { valign: "middle" } }, ...weekHeads],
-            subHeads
-          ],
-          body: rows, theme: "grid", pageBreak: "avoid", rowPageBreak: "avoid",
-          styles: { font: "times", fontSize: 5.2, cellPadding: 1.4, minCellHeight: 9, overflow: "linebreak", textColor: [25, 25, 25], lineColor: [75, 75, 75], lineWidth: 0.35, valign: "middle" },
-          headStyles: { font: "times", fontStyle: "bold", fontSize: 5.3, cellPadding: 1.5, textColor: [25, 25, 25], fillColor: [255, 255, 255], halign: "center" },
-          columnStyles, margin: { left: margin, right: margin, bottom: 22 }
+
+      const metaHeight = 16, groupHeaderHeight = 14, weekHeaderHeight = 13;
+      const bodyTop = tableTop + metaHeight + groupHeaderHeight + weekHeaderHeight;
+      const bodyHeight = tableBottom - bodyTop;
+      const pad = 2;
+      function wrap(value, width, fontSize, style = "normal") {
+        doc.setFont("times", style);
+        doc.setFontSize(fontSize);
+        return String(value || "") ? doc.splitTextToSize(String(value), Math.max(1, width - pad * 2)) : [""];
+      }
+      // Find the largest font that fits even for a month with blank (two-option) evaluations.
+      let layout;
+      for (let size = 8.2; size >= 5.0; size -= 0.2) {
+        const lineHeight = size * 1.12;
+        const lines = rows.map(row => row.map((value, i) => wrap(value, widths[i + 1], size)));
+        const natural = lines.map(row => Math.max(size + 3, ...row.map(cell => cell.length * lineHeight + pad * 2)));
+        const total = natural.reduce((sum, height) => sum + height, 0);
+        if (total <= bodyHeight) {
+          const extra = (bodyHeight - total) / Math.max(1, rows.length);
+          layout = { size, lineHeight, lines, heights: natural.map(height => height + extra) };
+          break;
+        }
+      }
+      if (!layout) { alert("Não foi possível ajustar a planilha a uma página. Revise os dados e tente novamente."); return; }
+
+      doc.setTextColor(20, 20, 20);
+      doc.setDrawColor(65, 65, 65);
+      doc.setLineWidth(0.3);
+      doc.setFont("times", "bold");
+      doc.setFontSize(10.5);
+      doc.text("PLANILHA DE CONTROLE DE HIGIENIZAÇÃO SEMANAL E MENSAL.", pageWidth / 2, 17, { align: "center" });
+
+      function cell(value, left, top, width, height, options = {}) {
+        const fontSize = options.fontSize || layout.size, style = options.style || "normal";
+        const lineHeight = options.lineHeight || fontSize * 1.12;
+        const lines = Array.isArray(value) ? value : wrap(value, width, fontSize, style);
+        if (options.header) {
+          doc.setFillColor(246, 246, 246);
+          doc.rect(left, top, width, height, "FD");
+        } else {
+          doc.rect(left, top, width, height, "S");
+        }
+        doc.setFont("times", style);
+        doc.setFontSize(fontSize);
+        const align = options.align || "center", textX = align === "left" ? left + pad : align === "right" ? left + width - pad : left + width / 2;
+        const baseline = top + (height - (lines.length - 1) * lineHeight) / 2 + fontSize * 0.32;
+        lines.forEach((line, i) => { if (line) doc.text(line, textX, baseline + i * lineHeight, { align }); });
+      }
+
+      const metaSplit = tableWidth * 0.60;
+      cell("Unidade: " + (unitInput.value.trim() || "Sudoeste"), margin, tableTop, metaSplit, metaHeight, { header: true, style: "bold", fontSize: 8.2, align: "left" });
+      cell("Mês/Ano: " + monthTitle, margin + metaSplit, tableTop, tableWidth - metaSplit, metaHeight, { header: true, style: "bold", fontSize: 8.2, align: "right" });
+      const headY = tableTop + metaHeight, headHeight = groupHeaderHeight + weekHeaderHeight;
+      const hOpts = { header: true, style: "bold", fontSize: 7.6 };
+      cell("", x[0], headY, widths[0], headHeight, hOpts);
+      cell("Tarefa", x[1], headY, widths[1], headHeight, hOpts);
+      cell("Período", x[2], headY, widths[2], headHeight, hOpts);
+      ["Data", "Responsável", "Avaliação", "Verificação"].forEach((label, group) => {
+        const column = 3 + group * 4;
+        cell(label, x[column], headY, x[column + 4] - x[column], groupHeaderHeight, hOpts);
+        for (let week = 0; week < 4; week++) cell((week + 1) + "º", x[column + week], headY + groupHeaderHeight, widths[column + week], weekHeaderHeight, hOpts);
       });
-      doc.setFont("times", "normal"); doc.setFontSize(6);
-      doc.text("C = Conforme     NC = Não conforme. Se marcar NC, solicitar que a tarefa seja refeita.", margin, Math.min(doc.lastAutoTable.finalY + 9, 580));
+
+      const rowY = [bodyTop];
+      layout.heights.forEach(height => rowY.push(rowY[rowY.length - 1] + height));
+      rows.forEach((row, r) => {
+        row.forEach((_, c) => cell(layout.lines[r][c], x[c + 1], rowY[r], widths[c + 1], layout.heights[r], {
+          align: c === 0 ? "left" : "center", fontSize: layout.size, lineHeight: layout.lineHeight
+        }));
+      });
+      groups.forEach(group => cell(group.area.toUpperCase().split(""), x[0], rowY[group.start], widths[0], rowY[group.end] - rowY[group.start], { style: "bold", fontSize: 8, lineHeight: 8.7 }));
+
+      doc.setFont("times", "normal");
+      doc.setFontSize(7.2);
+      doc.text("C = Conforme     NC = Não conforme. Se marcar NC, solicitar que a tarefa seja refeita.", margin, pageHeight - 8);
       sharePdf(doc, "higienizacao_semanal_mensal_" + month + ".pdf");
     });
     actions.append(save, pdf);
